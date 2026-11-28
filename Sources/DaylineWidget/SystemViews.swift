@@ -157,8 +157,6 @@ struct LargeUpNextView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(now, format: .dateTime.weekday(.wide))
-                    .foregroundStyle(.red)
-                    .widgetAccentable()
                 Text(now, format: .dateTime.month(.wide).day())
                     .foregroundStyle(.secondary)
             }

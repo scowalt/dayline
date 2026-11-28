@@ -30,8 +30,7 @@ struct DateHeader: View {
         Text(date, format: .dateTime.weekday(.wide))
             .textCase(.uppercase)
             .font(.caption.weight(.semibold))
-            .foregroundStyle(.red)
-            .widgetAccentable()
+            .foregroundStyle(.secondary)
     }
 
     private var day: Text {
@@ -110,6 +109,7 @@ struct EventRow: View {
 }
 
 struct EventLine: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let event: CalendarEvent
     let color: RGBColor?
     let time: String
@@ -124,7 +124,7 @@ struct EventLine: View {
             Text(time)
                 .font(.footnote.weight(inProgress ? .semibold : .regular))
                 .monospacedDigit()
-                .foregroundStyle(inProgress ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                .foregroundStyle(inProgress ? AnyShapeStyle(renderingMode.calendarFill(color)) : AnyShapeStyle(.secondary))
                 .widgetAccentable(inProgress)
                 .lineLimit(1)
                 .fixedSize()
