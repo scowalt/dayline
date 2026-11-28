@@ -148,6 +148,8 @@ public actor LiveCalendarService: CalendarService {
             try google { () throws(GoogleError) in try GoogleCalendarAPI.rescheduleResult(from: response) }
         case .delete(let deletion):
             try await delete(deletion, notifyGuests: pending.notifyGuests, credential: credential)
+        case .respond(let target, let response, let note):
+            try await respond(target, response: response, note: note, credential: credential)
         }
         if let stored = SnapshotStore.shared?.latest() {
             try? SnapshotStore.shared?.save(stored.applying(pending.change), as: writer)
@@ -167,6 +169,20 @@ public actor LiveCalendarService: CalendarService {
         }
         let response = try await authorizedResponse(to: request, credential: credential)
         try google { () throws(GoogleError) in try GoogleCalendarAPI.deletionResult(from: response) }
+    }
+
+    private func respond(
+        _ target: ResponseTarget,
+        response: EventResponse,
+        note: String?,
+        credential: GoogleCredential
+    ) async throws(CalendarServiceError) {
+        let current = try await authorizedResponse(to: GoogleCalendarAPI.eventRequest(target.eventID), credential: credential)
+        let request = try google { () throws(GoogleError) in
+            try GoogleCalendarAPI.responseRequest(target.eventID, response: response, note: note, current: current)
+        }
+        let result = try await authorizedResponse(to: request, credential: credential)
+        try google { () throws(GoogleError) in try GoogleCalendarAPI.responseResult(from: result) }
     }
 
     public func refreshIfStale(maxAge: Duration) async -> Snapshot? {

@@ -87,6 +87,36 @@ public enum GoogleCalendarAPI {
         guard response.isSuccess || response.status == 410 else { throw GoogleError(apiResponse: response) }
     }
 
+    public static func responseRequest(
+        _ event: EventID,
+        response: EventResponse,
+        note: String?,
+        current: HTTPResponse
+    ) throws(GoogleError) -> HTTPRequest {
+        guard current.isSuccess else { throw GoogleError(apiResponse: current) }
+        guard let object = (try? JSONSerialization.jsonObject(with: current.body)) as? [String: Any],
+              var attendees = object["attendees"] as? [[String: Any]],
+              let selfIndex = attendees.firstIndex(where: { ($0["self"] as? Bool) == true })
+        else {
+            throw .malformedResponse
+        }
+        attendees[selfIndex]["responseStatus"] = response.rawValue
+        if let trimmed = note.flatMap(nonBlank) {
+            attendees[selfIndex]["comment"] = trimmed
+        } else {
+            attendees[selfIndex].removeValue(forKey: "comment")
+        }
+        guard let body = try? JSONSerialization.data(withJSONObject: ["attendees": attendees], options: [.sortedKeys]) else {
+            throw .malformedResponse
+        }
+        let url = eventURL(event).appendingQuery(sendUpdates(true))
+        return HTTPRequest(method: .patch, url: url, headers: ["Content-Type": "application/json"], body: body)
+    }
+
+    public static func responseResult(from response: HTTPResponse) throws(GoogleError) {
+        guard response.isSuccess else { throw GoogleError(apiResponse: response) }
+    }
+
     private static func eventURL(_ event: EventID) -> URL {
         base.appendingPathSegment("calendars").appendingPathSegment(event.calendar.rawValue)
             .appendingPathSegment("events").appendingPathSegment(event.event)
@@ -135,6 +165,7 @@ public enum GoogleCalendarAPI {
     private static func event(from item: EventsBody.Item, calendar: CalendarInfo) -> CalendarEvent? {
         guard item.status != "cancelled", item.eventType != "workingLocation", let time = time(start: item.start, end: item.end, eventType: item.eventType) else { return nil }
         let attendees = item.attendees ?? []
+        let selfAttendee = attendees.first { $0.isSelf == true }
         let videoEntry = item.conferenceData?.entryPoints?.first { $0.entryPointType == "video" }?.uri
         let isFixedType = fixedEventTypes.contains(item.eventType ?? "default")
         return CalendarEvent(
@@ -146,7 +177,8 @@ public enum GoogleCalendarAPI {
             conferenceURL: (videoEntry ?? item.hangoutLink).flatMap(URL.init(string:)),
             webURL: item.htmlLink.flatMap(URL.init(string:)),
             color: GoogleColors.event(colorID: item.colorId),
-            attendance: attendees.first { $0.isSelf == true }?.responseStatus.flatMap(Attendance.init(rawValue:)),
+            attendance: selfAttendee?.responseStatus.flatMap(Attendance.init(rawValue:)),
+            attendanceNote: selfAttendee?.comment.flatMap(nonBlank),
             attendeeCount: attendees.filter { $0.resource != true }.count,
             canReschedule: calendar.canEditEvents
                 && (item.organizer?.isSelf == true || item.guestsCanModify == true)
@@ -154,7 +186,8 @@ public enum GoogleCalendarAPI {
                 && !isFixedType,
             occurrence: occurrence(series: item.recurringEventId, originalStart: item.originalStartTime, calendar: calendar.id),
             isOrganizer: item.organizer?.isSelf == true,
-            canDelete: calendar.canEditEvents && !isFixedType
+            canDelete: calendar.canEditEvents && !isFixedType,
+            canRespond: calendar.canEditEvents && selfAttendee != nil && !isFixedType
         )
     }
 
@@ -260,11 +293,13 @@ private struct EventsBody: Decodable {
             case isSelf = "self"
             case resource
             case responseStatus
+            case comment
         }
 
         var isSelf: Bool?
         var resource: Bool?
         var responseStatus: String?
+        var comment: String?
     }
 
     struct Conference: Decodable {

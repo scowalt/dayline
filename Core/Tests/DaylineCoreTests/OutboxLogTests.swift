@@ -22,6 +22,9 @@ struct OutboxLogTests {
         #expect(Change.delete(.series(standup)).label == "delete series")
         #expect(Change.delete(.following(series: standup, from: start)).label == "delete this and following")
         #expect(Change.delete(.following(series: standup, from: start)).eventID == standup)
+        #expect(Change.respond(.event(standup), response: .accepted, note: nil).label == "respond to event")
+        #expect(Change.respond(.series(standup), response: .declined, note: "Out").label == "respond to series")
+        #expect(Change.respond(.series(standup), response: .declined, note: "Out").eventID == standup)
     }
 
     @Test func aQueuedLineNamesTheKindAndEventButNotTheTitle() {

@@ -263,6 +263,7 @@ extension AppModel.ChangeIssue {
         switch change {
         case .move: "Couldn't Move \(eventTitle)"
         case .delete: "Couldn't Delete \(eventTitle)"
+        case .respond: "Couldn't Respond to \(eventTitle)"
         }
     }
 
@@ -270,6 +271,7 @@ extension AppModel.ChangeIssue {
         let outcome = switch change {
         case .move: "The event is back where it was."
         case .delete: "The event is back on your calendar."
+        case .respond: "Your response is back to what it was."
         }
         if error == .missingEditPermission {
             return "Sign in to \(account.email) again and allow Dayline to change your events. \(outcome)"
