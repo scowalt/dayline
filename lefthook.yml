@@ -4,3 +4,6 @@ pre-commit:
       run: mise exec -- gitleaks git --pre-commit --staged --redact
     no-comments:
       run: uv run --no-project --python 3.14 --with-requirements .comment-policy/requirements.txt python .comment-policy/check.py --staged
+    scroll-policy:
+      glob: "*.swift"
+      run: python3 .scroll-policy/check.py {staged_files}
