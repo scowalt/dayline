@@ -6,7 +6,7 @@ public struct Page<Item: Sendable>: Sendable {
 }
 
 public enum GoogleCalendarAPI {
-    public static let windowDays = 14
+    public static let windowDays = 90
     public static let untitledEvent = "(No title)"
 
     private static let base = URL(string: "https://www.googleapis.com/calendar/v3")!

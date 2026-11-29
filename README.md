@@ -14,7 +14,7 @@ The screenshots use the built-in demo data.
 
 ## What it does
 
-- Signs in with one or more Google accounts (Workspace or personal) and reads the next 14 days of events from the calendars you show. The agenda and widgets merge every account. A calendar shared with two of your accounts appears once, under the account with the most access to it, such as the account that owns it. When two accounts have the same access, the one you signed in to first gets it.
+- Signs in with one or more Google accounts (Workspace or personal) and reads the next 90 days of events from the calendars you show. The agenda and widgets merge every account. A calendar shared with two of your accounts appears once, under the account with the most access to it, such as the account that owns it. When two accounts have the same access, the one you signed in to first gets it.
 - Settings lists each account with its calendars. You can add an account or sign out of one. If Google ends one account's session, its last events stay on screen and Settings offers Sign In Again. The other accounts keep working.
 - Agenda grouped by day, with all-day and multi-day events, a now marker, Meet join buttons and your response to each invitation.
 - Day and 3 Days views on an hourly grid, picked from the layout menu. Swipe left or right to change days. Touch and hold an event, then drag it to another time or day to move it. Drops snap to 15 minutes. If the event has other guests, Dayline asks whether to send them an update.
