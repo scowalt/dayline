@@ -7,6 +7,8 @@ extension Change {
         case .delete(.event): "delete event"
         case .delete(.series): "delete series"
         case .delete(.following): "delete this and following"
+        case .respond(.event, _, _): "respond to event"
+        case .respond(.series, _, _): "respond to series"
         }
     }
 
@@ -14,6 +16,8 @@ extension Change {
         switch self {
         case .move(let id, _), .delete(.event(let id)), .delete(.series(let id)), .delete(.following(let id, _)):
             id
+        case .respond(let target, _, _):
+            target.eventID
         }
     }
 
@@ -29,7 +33,12 @@ public enum OutboxLog {
         var message = "\(pending.change.subject): queued"
         if !replaced.isEmpty {
             let times = replaced.map { $0.queuedAt.formatted(.iso8601) }.joined(separator: ", ")
-            message += ", replacing \(replaced.count == 1 ? "1 earlier queued move" : "\(replaced.count) earlier queued moves") (queued \(times))"
+            let noun = switch pending.change {
+            case .move: replaced.count == 1 ? "move" : "moves"
+            case .respond: replaced.count == 1 ? "response" : "responses"
+            case .delete: replaced.count == 1 ? "change" : "changes"
+            }
+            message += ", replacing \(replaced.count) earlier queued \(noun) (queued \(times))"
         }
         return message
     }

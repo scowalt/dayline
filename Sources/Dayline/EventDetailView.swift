@@ -16,6 +16,8 @@ struct EventDetailView: View {
                 } delete: { scope, notifyGuests in
                     dismiss()
                     Task { await model.delete(event, scope: scope, notifyGuests: notifyGuests) }
+                } respond: { response, note, scope in
+                    Task { await model.respond(event, with: response, note: note, scope: scope) }
                 }
             } else {
                 ContentUnavailableView(
@@ -35,10 +37,13 @@ private struct EventDetails: View {
     let color: Color
     let hideTitle: () -> Void
     let delete: (DeletionScope, Bool) -> Void
+    let respond: (EventResponse, String?, ResponseScope) -> Void
     @Environment(\.calendar) private var calendar
     @Environment(\.openURL) private var openURL
     @State private var isChoosingScope = false
     @State private var cancellationScope: DeletionScope?
+    @State private var pendingResponse: EventResponse?
+    @State private var isEditingNote = false
 
     var body: some View {
         List {
@@ -106,7 +111,49 @@ private struct EventDetails: View {
             }
             if event.attendance != nil || event.attendeeCount > 0 {
                 Section {
-                    if let attendance = event.attendance {
+                    if event.canRespond {
+                        HStack(spacing: 8) {
+                            ForEach(EventResponse.allCases, id: \.self) { choice in
+                                let isSelected = event.attendance == choice.attendance
+                                Button {
+                                    chooseResponse(choice)
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: choice.attendance.symbolName)
+                                            .accessibilityHidden(true)
+                                        Text(choice.shortLabel)
+                                    }
+                                    .font(.subheadline.weight(.medium))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(isSelected ? choice.attendance.tint.opacity(0.18) : Color(.tertiarySystemFill))
+                                    )
+                                    .foregroundStyle(isSelected ? choice.attendance.tint : .primary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                            }
+                        }
+                        .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                        Button {
+                            isEditingNote = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text("Note")
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Text(event.attendanceNote ?? "Add note…")
+                                    .foregroundStyle(event.attendanceNote == nil ? .tertiary : .secondary)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    } else if let attendance = event.attendance {
                         LabeledContent("Your response") {
                             HStack(spacing: 6) {
                                 Image(systemName: attendance.symbolName)
@@ -114,6 +161,9 @@ private struct EventDetails: View {
                                 Text(attendance.label)
                             }
                             .foregroundStyle(attendance.tint)
+                        }
+                        if let note = event.attendanceNote {
+                            LabeledContent("Note", value: note)
                         }
                     }
                     if event.attendeeCount > 0 {
@@ -170,7 +220,41 @@ private struct EventDetails: View {
                 } message: { _ in
                     Text("“\(event.title)” is cancelled for everyone invited.")
                 }
+                .confirmationDialog(
+                    "Respond to “\(event.title)”?",
+                    isPresented: Binding(get: { pendingResponse != nil }, set: { if !$0 { pendingResponse = nil } }),
+                    titleVisibility: .visible,
+                    presenting: pendingResponse
+                ) { choice in
+                    ForEach(event.responseScopes, id: \.self) { scope in
+                        Button(scope.title) {
+                            respond(choice, event.attendanceNote, scope)
+                        }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: { _ in
+                    Text("This is a repeating event.")
+                }
             }
+        }
+        .sheet(isPresented: $isEditingNote) {
+            ResponseNoteSheet(
+                title: event.title,
+                initialResponse: event.attendance.flatMap(EventResponse.init(attendance:)) ?? .accepted,
+                initialNote: event.attendanceNote ?? "",
+                scopes: event.responseScopes
+            ) { response, note, scope in
+                respond(response, note, scope)
+            }
+            .presentationDetents([.medium])
+        }
+    }
+
+    private func chooseResponse(_ choice: EventResponse) {
+        if event.responseScopes.count > 1 {
+            pendingResponse = choice
+        } else {
+            respond(choice, event.attendanceNote, .thisEvent)
         }
     }
 
@@ -225,6 +309,92 @@ extension DeletionScope {
         case .thisEvent: "This Event"
         case .thisAndFollowing: "This and Following Events"
         case .allEvents: "All Events"
+        }
+    }
+}
+
+extension ResponseScope {
+    fileprivate var title: String {
+        switch self {
+        case .thisEvent: "This Event"
+        case .allEvents: "All Events"
+        }
+    }
+}
+
+extension EventResponse {
+    fileprivate var shortLabel: String {
+        switch self {
+        case .accepted: "Yes"
+        case .tentative: "Maybe"
+        case .declined: "No"
+        }
+    }
+}
+
+private struct ResponseNoteSheet: View {
+    let title: String
+    let scopes: [ResponseScope]
+    let send: (EventResponse, String?, ResponseScope) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var response: EventResponse
+    @State private var note: String
+    @State private var scope: ResponseScope = .thisEvent
+
+    init(
+        title: String,
+        initialResponse: EventResponse,
+        initialNote: String,
+        scopes: [ResponseScope],
+        send: @escaping (EventResponse, String?, ResponseScope) -> Void
+    ) {
+        self.title = title
+        self.scopes = scopes
+        self.send = send
+        _response = State(initialValue: initialResponse)
+        _note = State(initialValue: initialNote)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Response", selection: $response) {
+                        ForEach(EventResponse.allCases, id: \.self) { choice in
+                            Text(choice.shortLabel).tag(choice)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                }
+                Section("Note") {
+                    TextField("Add a note (optional)", text: $note, axis: .vertical)
+                        .lineLimit(3...6)
+                }
+                if scopes.count > 1 {
+                    Section {
+                        Picker("Apply to", selection: $scope) {
+                            ForEach(scopes, id: \.self) { option in
+                                Text(option.title).tag(option)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Send") {
+                        send(response, note, scope)
+                        dismiss()
+                    }
+                }
+            }
         }
     }
 }

@@ -89,7 +89,8 @@ struct GoogleCalendarAPITests {
             color: RGBColor(hex: "#D50000"),
             attendance: .accepted,
             attendeeCount: 3,
-            canDelete: true
+            canDelete: true,
+            canRespond: true
         ))
 
         let zoom = try #require(events["zoomsync01"])
@@ -231,6 +232,67 @@ struct GoogleCalendarAPITests {
         try GoogleCalendarAPI.deletionResult(from: GoogleFixtures.response("", status: 410))
         #expect(throws: GoogleError.insufficientScope) {
             try GoogleCalendarAPI.deletionResult(from: GoogleFixtures.response(GoogleFixtures.insufficientScope, status: 403))
+        }
+    }
+
+    @Test func responseRequestUpdatesOnlySelfAttendeeAndPreservesOtherAttendeesAndFields() throws {
+        let currentJSON = """
+        {
+          "id": "planning",
+          "attendees": [
+            {"email": "boss@example.com", "displayName": "Boss", "organizer": true, "responseStatus": "accepted"},
+            {"email": "alex.rivera@example.com", "self": true, "optional": true, "responseStatus": "needsAction", "comment": "Old note"}
+          ]
+        }
+        """
+        let event = EventID(calendar: primary, event: "planning")
+        let request = try GoogleCalendarAPI.responseRequest(
+            event,
+            response: .tentative,
+            note: "  Joining 5 min late  ",
+            current: GoogleFixtures.response(currentJSON)
+        )
+
+        #expect(request.method == .patch)
+        #expect(request.url.absoluteString == "https://www.googleapis.com/calendar/v3/calendars/alex.rivera%40example.com/events/planning?sendUpdates=all")
+        let body = try #require(request.body)
+        let decoded = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        let attendees = try #require(decoded["attendees"] as? [[String: Any]])
+        #expect(attendees.count == 2)
+        #expect(attendees[0]["email"] as? String == "boss@example.com")
+        #expect(attendees[0]["displayName"] as? String == "Boss")
+        #expect(attendees[0]["responseStatus"] as? String == "accepted")
+        #expect(attendees[1]["email"] as? String == "alex.rivera@example.com")
+        #expect(attendees[1]["optional"] as? Bool == true)
+        #expect(attendees[1]["responseStatus"] as? String == "tentative")
+        #expect(attendees[1]["comment"] as? String == "Joining 5 min late")
+
+        let cleared = try GoogleCalendarAPI.responseRequest(
+            event,
+            response: .declined,
+            note: "   ",
+            current: GoogleFixtures.response(currentJSON)
+        )
+        let clearedBody = try #require(cleared.body)
+        let clearedJSON = try #require(JSONSerialization.jsonObject(with: clearedBody) as? [String: Any])
+        let clearedAttendees = try #require(clearedJSON["attendees"] as? [[String: Any]])
+        #expect(clearedAttendees[1]["responseStatus"] as? String == "declined")
+        #expect(clearedAttendees[1]["comment"] == nil)
+    }
+
+    @Test func responseRequestRejectsMissingSelfAttendeeAndResponseResultChecksStatus() throws {
+        let event = EventID(calendar: primary, event: "planning")
+        #expect(throws: GoogleError.malformedResponse) {
+            try GoogleCalendarAPI.responseRequest(
+                event,
+                response: .accepted,
+                note: nil,
+                current: GoogleFixtures.response(#"{"id":"planning","attendees":[{"email":"other@example.com"}]}"#)
+            )
+        }
+        try GoogleCalendarAPI.responseResult(from: GoogleFixtures.response("{}", status: 200))
+        #expect(throws: GoogleError.insufficientScope) {
+            try GoogleCalendarAPI.responseResult(from: GoogleFixtures.response(GoogleFixtures.insufficientScope, status: 403))
         }
     }
 

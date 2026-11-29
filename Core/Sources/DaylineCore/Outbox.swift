@@ -3,6 +3,7 @@ import Foundation
 public enum Change: Hashable, Codable, Sendable {
     case move(EventID, to: EventTime)
     case delete(Deletion)
+    case respond(ResponseTarget, response: EventResponse, note: String?)
 }
 
 public struct PendingChange: Identifiable, Hashable, Codable, Sendable {
@@ -35,12 +36,21 @@ public struct Outbox: Hashable, Codable, Sendable {
     @discardableResult
     public mutating func enqueue(_ pending: PendingChange) -> [PendingChange] {
         var replaced: [PendingChange] = []
-        if case .move(let event, _) = pending.change {
+        switch pending.change {
+        case .move(let event, _):
             let isEarlierMove = { (existing: PendingChange) in
                 if case .move(event, _) = existing.change { true } else { false }
             }
             replaced = changes.filter(isEarlierMove)
             changes.removeAll(where: isEarlierMove)
+        case .respond(let target, _, _):
+            let isEarlierResponse = { (existing: PendingChange) in
+                if case .respond(target, _, _) = existing.change { true } else { false }
+            }
+            replaced = changes.filter(isEarlierResponse)
+            changes.removeAll(where: isEarlierResponse)
+        case .delete:
+            break
         }
         changes.append(pending)
         return replaced
@@ -76,6 +86,8 @@ extension Snapshot {
             rescheduling(event, to: time)
         case .delete(let deletion):
             deleting(deletion)
+        case .respond(let target, let response, let note):
+            responding(target, with: response, note: note)
         }
     }
 

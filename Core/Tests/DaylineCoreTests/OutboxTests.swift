@@ -135,4 +135,23 @@ struct OutboxTests {
         #expect(decoded == outbox)
         #expect(decoded.changes.count == 6)
     }
+
+    @Test func aLaterResponseToTheSameTargetReplacesTheEarlierOneAndAppliesToSnapshot() throws {
+        let standup = eventID(workCalendar, "standup")
+        var outbox = Outbox()
+        let first = PendingChange(account: work.id, change: .respond(.event(standup), response: .tentative, note: "Maybe"), notifyGuests: true, eventTitle: "standup", queuedAt: now)
+        let second = PendingChange(account: work.id, change: .respond(.event(standup), response: .accepted, note: "On my way"), notifyGuests: true, eventTitle: "standup", queuedAt: now.addingTimeInterval(30))
+
+        #expect(outbox.enqueue(first).isEmpty)
+        #expect(outbox.enqueue(second) == [first])
+        #expect(outbox.changes == [second])
+
+        let shown = snapshot.applying(outbox)
+        let updated = try #require(shown.events.first { $0.id == standup })
+        #expect(updated.attendance == .accepted)
+        #expect(updated.attendanceNote == "On my way")
+
+        let decoded = try JSONDecoder().decode(Outbox.self, from: JSONEncoder().encode(outbox))
+        #expect(decoded == outbox)
+    }
 }

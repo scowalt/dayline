@@ -59,6 +59,7 @@ final class AppModel {
         enum Change {
             case move
             case delete
+            case respond
         }
 
         let id = UUID()
@@ -282,6 +283,12 @@ final class AppModel {
         await enqueue(event, change: .delete(event.deletion(scope)), notifyGuests: notifyGuests)
     }
 
+    func respond(_ event: CalendarEvent, with response: EventResponse, note: String?, scope: ResponseScope) async {
+        let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedNote = trimmed?.isEmpty == false ? trimmed : nil
+        await enqueue(event, change: .respond(event.responseTarget(scope), response: response, note: normalizedNote), notifyGuests: true)
+    }
+
     private func enqueue(_ event: CalendarEvent, change: Change, notifyGuests: Bool) async {
         guard let account = snapshot?.account(owning: event.calendarID) else { return }
         let pending = PendingChange(account: account.id, change: change, notifyGuests: notifyGuests, eventTitle: event.title)
@@ -411,6 +418,7 @@ extension Change {
         switch self {
         case .move: .move
         case .delete: .delete
+        case .respond: .respond
         }
     }
 }

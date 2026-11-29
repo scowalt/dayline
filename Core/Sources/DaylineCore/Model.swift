@@ -132,6 +132,54 @@ public enum Attendance: String, Hashable, Codable, Sendable {
     case needsAction
 }
 
+public enum EventResponse: String, Hashable, Codable, Sendable, CaseIterable {
+    case accepted
+    case tentative
+    case declined
+
+    public var attendance: Attendance {
+        switch self {
+        case .accepted: .accepted
+        case .tentative: .tentative
+        case .declined: .declined
+        }
+    }
+
+    public init?(attendance: Attendance) {
+        switch attendance {
+        case .accepted: self = .accepted
+        case .tentative: self = .tentative
+        case .declined: self = .declined
+        case .needsAction: return nil
+        }
+    }
+}
+
+public enum ResponseScope: Hashable, Sendable {
+    case thisEvent
+    case allEvents
+}
+
+public enum ResponseTarget: Hashable, Codable, Sendable {
+    case event(EventID)
+    case series(EventID)
+
+    public var eventID: EventID {
+        switch self {
+        case .event(let id), .series(let id): id
+        }
+    }
+
+    public func matches(_ event: CalendarEvent) -> Bool {
+        switch self {
+        case .event(let id):
+            event.id == id
+        case .series(let series):
+            event.occurrence?.series == series
+        }
+    }
+}
+
 public enum CalendarAccess: String, Comparable, Codable, Sendable {
     case freeBusyReader
     case reader
@@ -182,11 +230,13 @@ public struct CalendarEvent: Identifiable, Hashable, Codable, Sendable {
     public var webURL: URL?
     public var color: RGBColor?
     public var attendance: Attendance?
+    public var attendanceNote: String?
     public var attendeeCount: Int
     public var canReschedule: Bool
     public var occurrence: Occurrence?
     public var isOrganizer: Bool
     public var canDelete: Bool
+    public var canRespond: Bool
 
     public init(
         id: EventID,
@@ -198,11 +248,13 @@ public struct CalendarEvent: Identifiable, Hashable, Codable, Sendable {
         webURL: URL? = nil,
         color: RGBColor? = nil,
         attendance: Attendance? = nil,
+        attendanceNote: String? = nil,
         attendeeCount: Int = 0,
         canReschedule: Bool = false,
         occurrence: Occurrence? = nil,
         isOrganizer: Bool = false,
-        canDelete: Bool = false
+        canDelete: Bool = false,
+        canRespond: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -213,11 +265,13 @@ public struct CalendarEvent: Identifiable, Hashable, Codable, Sendable {
         self.webURL = webURL
         self.color = color
         self.attendance = attendance
+        self.attendanceNote = attendanceNote
         self.attendeeCount = attendeeCount
         self.canReschedule = canReschedule
         self.occurrence = occurrence
         self.isOrganizer = isOrganizer
         self.canDelete = canDelete
+        self.canRespond = canRespond
     }
 
     public var calendarID: CalendarID { id.calendar }
@@ -234,6 +288,20 @@ public struct CalendarEvent: Identifiable, Hashable, Codable, Sendable {
             .event(id)
         case (.thisAndFollowing, let occurrence?):
             .following(series: occurrence.series, from: occurrence.originalStart)
+        case (.allEvents, let occurrence?):
+            .series(occurrence.series)
+        }
+    }
+
+    public var responseScopes: [ResponseScope] {
+        guard canRespond else { return [] }
+        return occurrence == nil ? [.thisEvent] : [.thisEvent, .allEvents]
+    }
+
+    public func responseTarget(_ scope: ResponseScope) -> ResponseTarget {
+        switch (scope, occurrence) {
+        case (.thisEvent, _), (_, nil):
+            .event(id)
         case (.allEvents, let occurrence?):
             .series(occurrence.series)
         }
@@ -314,6 +382,19 @@ public struct Snapshot: Hashable, Codable, Sendable {
         var snapshot = self
         for index in snapshot.accounts.indices {
             snapshot.accounts[index].events.removeAll(where: deletion.removes)
+        }
+        return snapshot
+    }
+
+    public func responding(_ target: ResponseTarget, with response: EventResponse, note: String?) -> Snapshot {
+        let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedNote = trimmed?.isEmpty == false ? trimmed : nil
+        var snapshot = self
+        for index in snapshot.accounts.indices {
+            for eventIndex in snapshot.accounts[index].events.indices where target.matches(snapshot.accounts[index].events[eventIndex]) {
+                snapshot.accounts[index].events[eventIndex].attendance = response.attendance
+                snapshot.accounts[index].events[eventIndex].attendanceNote = normalizedNote
+            }
         }
         return snapshot
     }

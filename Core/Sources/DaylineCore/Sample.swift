@@ -77,7 +77,7 @@ private struct SampleBuilder {
             timed(work, "focus", "Focus time", day: 0, at: 8, 0, minutes: 90, attendance: .accepted),
             timed(work, "standup", "Team standup", day: 0, at: 9, 30, minutes: 15, meet: "abc-defg-hij", attendees: 8, attendance: .accepted, series: "standup-series"),
             timed(work, "design", "Design review: onboarding", day: 0, at: 11, 0, minutes: 60, location: "Room 4B", meet: "kmn-opqr-stu", attendees: 5, attendance: .accepted),
-            timed(work, "interview", "Interview loop sync", day: 0, at: 11, 30, minutes: 30, attendees: 4, attendance: .tentative),
+            timed(work, "interview", "Interview loop sync", day: 0, at: 11, 30, minutes: 30, attendees: 4, attendance: .tentative, attendanceNote: "Joining 5 min late"),
             timed(personal, "lunch", "Lunch with Sam", day: 0, at: 12, 30, minutes: 60, location: "Tartine Manufactory"),
             timed(work, "planning", "Q1 planning", day: 0, at: 14, 0, minutes: 90, notes: "Bring the draft roadmap and the hiring plan.", meet: "vwx-yzab-cde", attendees: 12, attendance: .needsAction),
             timed(work, "skip", "Vendor demo", day: 0, at: 16, 0, minutes: 30, attendees: 3, attendance: .declined),
@@ -110,6 +110,7 @@ private struct SampleBuilder {
         meet: String? = nil,
         attendees: Int = 0,
         attendance: Attendance? = nil,
+        attendanceNote: String? = nil,
         series: String? = nil
     ) -> CalendarEvent {
         let start = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: today.adding(days: day, in: calendar).start(in: calendar))!
@@ -123,11 +124,13 @@ private struct SampleBuilder {
             conferenceURL: meet.flatMap { URL(string: "https://meet.google.com/\($0)") },
             webURL: URL(string: "https://calendar.google.com/calendar/event?eid=\(id)"),
             attendance: attendance,
+            attendanceNote: attendanceNote,
             attendeeCount: attendees,
             canReschedule: isOrganizer,
             occurrence: series.map { Occurrence(series: EventID(calendar: owner.id, event: $0), originalStart: .moment(start)) },
             isOrganizer: isOrganizer,
-            canDelete: owner.canEditEvents
+            canDelete: owner.canEditEvents,
+            canRespond: owner.canEditEvents && attendance != nil
         )
     }
 
