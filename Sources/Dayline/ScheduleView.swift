@@ -191,7 +191,6 @@ struct ScheduleGrid: View {
     @State private var page = ScrollPosition(idType: CivilDate.self)
     @State private var scroll = ScrollState()
     @State private var lifts = 0
-    @State private var isPlaced = false
 
     var body: some View {
         ScrollView {
@@ -214,8 +213,8 @@ struct ScheduleGrid: View {
             scroll.offset = state.offset
             scroll.visible = state.visible
             scroll.maxOffset = state.maxOffset
-            if !isPlaced, state.visible.height > 0 {
-                isPlaced = true
+            if !scroll.isPlaced, state.visible.height > 0 {
+                scroll.isPlaced = true
                 position.scrollTo(y: min(max(0, initialOffset - state.visible.height / 3), max(0, state.maxOffset)))
             }
         }
@@ -445,6 +444,7 @@ private final class ScrollState {
     var offset: CGFloat = 0
     var visible: CGRect = .zero
     var maxOffset: CGFloat = 0
+    var isPlaced = false
 }
 
 private struct EventDrag: Equatable {
