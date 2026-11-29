@@ -208,8 +208,8 @@ struct ScheduleGrid: View {
         .coordinateSpace(.named(Self.viewport))
         .scrollPosition($position)
         .scrollDisabled(drag != nil)
-        .onScrollGeometryChange(for: ScrollState.self) { geometry in
-            ScrollState(offset: geometry.contentOffset.y, visible: geometry.visibleRect, maxOffset: geometry.contentSize.height - geometry.containerSize.height + geometry.contentInsets.bottom)
+        .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
+            ScrollMetrics(offset: geometry.contentOffset.y, visible: geometry.visibleRect, maxOffset: geometry.contentSize.height - geometry.containerSize.height + geometry.contentInsets.bottom)
         } action: { _, state in
             scroll.offset = state.offset
             scroll.visible = state.visible
@@ -277,7 +277,7 @@ struct ScheduleGrid: View {
 
     private var dayPages: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 0) {
+            LazyHStack(spacing: 0) {
                 ForEach(dates, id: \.self) { day in
                     ZStack(alignment: .topLeading) {
                         ForEach(TimeGrid.placements(of: events, on: day, calendar: calendar), id: \.event.id) { placement in
@@ -435,7 +435,13 @@ struct ScheduleGrid: View {
     }
 }
 
-private struct ScrollState: Equatable {
+private struct ScrollMetrics: Equatable {
+    var offset: CGFloat
+    var visible: CGRect
+    var maxOffset: CGFloat
+}
+
+private final class ScrollState {
     var offset: CGFloat = 0
     var visible: CGRect = .zero
     var maxOffset: CGFloat = 0
