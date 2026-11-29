@@ -46,7 +46,7 @@ private struct SampleBuilder {
 
     func snapshot() -> Snapshot {
         let start = today.start(in: calendar)
-        let end = today.adding(days: 14, in: calendar).start(in: calendar)
+        let end = today.adding(days: GoogleCalendarAPI.windowDays, in: calendar).start(in: calendar)
         let all = events()
         func eventsOf(_ calendars: [CalendarInfo]) -> [CalendarEvent] {
             let ids = Set(calendars.map(\.id))

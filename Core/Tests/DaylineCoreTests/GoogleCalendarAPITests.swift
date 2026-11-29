@@ -16,10 +16,10 @@ struct GoogleCalendarAPITests {
         return calendar
     }()
 
-    @Test func windowRunsFromLocalMidnightForFourteenDaysAcrossDaylightSaving() {
+    @Test func windowRunsFromLocalMidnightForNinetyDaysAcrossDaylightSaving() {
         let window = GoogleCalendarAPI.window(containing: utc(2026, 11, 1, 14, 0), in: newYork)
         #expect(window.start == utc(2026, 11, 1, 4, 0))
-        #expect(window.end == utc(2026, 11, 15, 5, 0))
+        #expect(window.end == utc(2027, 1, 30, 5, 0))
     }
 
     @Test func calendarListRequestPagesThroughTheUsersCalendars() {
