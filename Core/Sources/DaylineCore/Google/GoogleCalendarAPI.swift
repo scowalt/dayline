@@ -204,11 +204,21 @@ public enum GoogleCalendarAPI {
     }
 
     private static func googleAllDayOutOfOffice(start: EventsBody.Time?, end: EventsBody.Time?) -> EventTime? {
-        guard let first = start?.dateTime.flatMap(midnightDate), let end = end?.dateTime.flatMap(midnightDate), end > first else { return nil }
+        guard let first = midnightDate(start), let end = midnightDate(end), end > first else { return nil }
         return .allDay(first: first, last: end.adding(days: -1, in: civil))
     }
 
-    private static func midnightDate(_ dateTime: String) -> CivilDate? {
+    private static func midnightDate(_ time: EventsBody.Time?) -> CivilDate? {
+        guard let dateTime = time?.dateTime else { return nil }
+        if let tzID = time?.timeZone, let tz = TimeZone(identifier: tzID), let date = parseDate(dateTime) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = tz
+            let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+            guard parts.hour == 0, parts.minute == 0, parts.second == 0,
+                  let year = parts.year, let month = parts.month, let day = parts.day
+            else { return nil }
+            return CivilDate(year: year, month: month, day: day)
+        }
         let parts = dateTime.split(separator: "T", maxSplits: 1)
         guard parts.count == 2, parts[1].hasPrefix("00:00:00") else { return nil }
         return CivilDate(isoString: String(parts[0]))
@@ -286,6 +296,7 @@ private struct EventsBody: Decodable {
     struct Time: Decodable {
         var date: String?
         var dateTime: String?
+        var timeZone: String?
     }
 
     struct Attendee: Decodable {

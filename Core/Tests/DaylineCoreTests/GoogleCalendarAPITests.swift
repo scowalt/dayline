@@ -309,6 +309,44 @@ struct GoogleCalendarAPITests {
         #expect(events["ooo"]?.time == .allDay(first: CivilDate(year: 2026, month: 11, day: 27), last: CivilDate(year: 2026, month: 11, day: 27)))
     }
 
+    @Test func allDayOutOfOfficeInOriginalTimeZoneStaysAllDayWhenCalendarTimeZoneChanges() throws {
+        let json = #"""
+        {
+          "kind": "calendar#events",
+          "timeZone": "America/Chicago",
+          "items": [
+            {
+              "id": "ooo-boston",
+              "status": "confirmed",
+              "summary": "OOO (Boston)",
+              "start": { "dateTime": "2026-12-10T23:00:00-06:00", "timeZone": "America/New_York" },
+              "end": { "dateTime": "2026-12-12T23:00:00-06:00", "timeZone": "America/New_York" },
+              "eventType": "outOfOffice"
+            },
+            {
+              "id": "ooo-partial",
+              "status": "confirmed",
+              "summary": "OOO (Afternoon)",
+              "start": { "dateTime": "2026-12-11T12:00:00-06:00", "timeZone": "America/New_York" },
+              "end": { "dateTime": "2026-12-11T16:00:00-06:00", "timeZone": "America/New_York" },
+              "eventType": "outOfOffice"
+            }
+          ]
+        }
+        """#
+        let page = try GoogleCalendarAPI.eventsPage(from: GoogleFixtures.response(json), calendar: owned)
+        let events = Dictionary(uniqueKeysWithValues: page.items.map { ($0.id.event, $0) })
+
+        #expect(events["ooo-boston"]?.time == .allDay(
+            first: CivilDate(year: 2026, month: 12, day: 11),
+            last: CivilDate(year: 2026, month: 12, day: 12)
+        ))
+        #expect(events["ooo-partial"]?.time == .timed(
+            start: utc(2026, 12, 11, 18, 0),
+            end: utc(2026, 12, 11, 22, 0)
+        ))
+    }
+
     @Test func apiErrorsDistinguishExpiredAccessFromOtherFailures() {
         #expect(throws: GoogleError.unauthorized) {
             try GoogleCalendarAPI.calendarListPage(from: GoogleFixtures.response(GoogleFixtures.unauthenticated, status: 401))
