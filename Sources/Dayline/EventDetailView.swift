@@ -44,6 +44,7 @@ private struct EventDetails: View {
     @State private var cancellationScope: DeletionScope?
     @State private var pendingResponse: EventResponse?
     @State private var isEditingNote = false
+    @State private var showsAllGuests = false
 
     var body: some View {
         List {
@@ -109,7 +110,7 @@ private struct EventDetails: View {
                     .accessibilityHint("Opens in Maps")
                 }
             }
-            if event.attendance != nil || event.attendeeCount > 0 {
+            if event.canRespond || event.attendance != nil {
                 Section {
                     if event.canRespond {
                         HStack(spacing: 8) {
@@ -166,9 +167,24 @@ private struct EventDetails: View {
                             LabeledContent("Note", value: note)
                         }
                     }
-                    if event.attendeeCount > 0 {
-                        LabeledContent("Guests", value: event.attendeeCount.formatted())
+                }
+            }
+            if !event.attendees.isEmpty {
+                Section {
+                    ForEach(displayedGuests) { attendee in
+                        AttendeeRow(attendee: attendee)
                     }
+                    if event.attendees.count > 6 {
+                        Button {
+                            showsAllGuests.toggle()
+                        } label: {
+                            Text(showsAllGuests ? "Show fewer" : "Show all \(event.attendees.count) guests")
+                                .font(.subheadline.weight(.medium))
+                        }
+                    }
+                } header: {
+                    Text(Self.guestsHeader(for: event.attendees))
+                        .textCase(nil)
                 }
             }
             if let notes = event.notes, !notes.isEmpty {
@@ -285,6 +301,35 @@ private struct EventDetails: View {
         }
     }
 
+    private var displayedGuests: [Attendee] {
+        if event.attendees.count > 6, !showsAllGuests {
+            return Array(event.attendees.prefix(5))
+        }
+        return event.attendees
+    }
+
+    private static func guestsHeader(for attendees: [Attendee]) -> String {
+        var yes = 0
+        var maybe = 0
+        var awaiting = 0
+        var no = 0
+        for attendee in attendees {
+            switch attendee.attendance {
+            case .accepted: yes += 1
+            case .tentative: maybe += 1
+            case .needsAction: awaiting += 1
+            case .declined: no += 1
+            }
+        }
+        var parts: [String] = []
+        if yes > 0 { parts.append("\(yes) yes") }
+        if maybe > 0 { parts.append("\(maybe) maybe") }
+        if awaiting > 0 { parts.append("\(awaiting) awaiting") }
+        if no > 0 { parts.append("\(no) no") }
+        let base = "Guests (\(attendees.count))"
+        return parts.isEmpty ? base : "\(base) · \(parts.joined(separator: ", "))"
+    }
+
     private static func joinTitle(for url: URL) -> String {
         url.host() == "meet.google.com" ? "Join Google Meet" : "Join Video Call"
     }
@@ -399,6 +444,68 @@ private struct ResponseNoteSheet: View {
     }
 }
 
+private struct AttendeeRow: View {
+    let attendee: Attendee
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: attendee.attendance.symbolName)
+                .font(.subheadline)
+                .foregroundStyle(attendee.attendance.tint)
+                .frame(width: 18)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(attendee.displayName)
+                        .font(.body)
+                        .foregroundStyle(attendee.attendance == .declined ? .secondary : .primary)
+                        .lineLimit(1)
+                    if let roles = roleSummary {
+                        Text(roles)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                    }
+                }
+                if let note = attendee.note {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.vertical, 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilitySummary)
+    }
+
+    private var roleTags: [String] {
+        var tags: [String] = []
+        if attendee.isSelf { tags.append("You") }
+        if attendee.isOrganizer { tags.append("Organizer") }
+        if attendee.isOptional { tags.append("Optional") }
+        return tags
+    }
+
+    private var roleSummary: String? {
+        roleTags.isEmpty ? nil : roleTags.joined(separator: " · ")
+    }
+
+    private var accessibilitySummary: String {
+        var parts = [attendee.displayName]
+        if !roleTags.isEmpty {
+            parts.append(roleTags.joined(separator: ", "))
+        }
+        parts.append(attendee.attendance.guestStatusLabel)
+        if let note = attendee.note {
+            parts.append(note)
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
 extension Attendance {
     fileprivate var tint: Color {
         switch self {
@@ -406,6 +513,15 @@ extension Attendance {
         case .tentative: .orange
         case .declined: .red
         case .needsAction: .secondary
+        }
+    }
+
+    fileprivate var guestStatusLabel: String {
+        switch self {
+        case .accepted: "Going"
+        case .tentative: "Maybe"
+        case .declined: "Declined"
+        case .needsAction: "Awaiting reply"
         }
     }
 }

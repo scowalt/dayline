@@ -73,28 +73,118 @@ private struct SampleBuilder {
     }
 
     func events() -> [CalendarEvent] {
-        [
+        let standupGuests = Attendee.sortedForDisplay([
+            guest("alex@example.com", "Alex Rivera", .accepted, organizer: true, isSelf: true),
+            guest("sam@example.com", "Sam Chen", .accepted),
+            guest("jordan@example.com", "Jordan Patel", .accepted),
+            guest("priya@example.com", "Priya Nair", .accepted),
+            guest("devon@example.com", "Devon Brooks", .tentative, note: "Might be 2 min late"),
+            guest("elena@example.com", "Elena Rossi", .needsAction),
+            guest("marcus@example.com", "Marcus Wu", .declined, note: "Doctor appointment"),
+            guest("tessa@example.com", "Tessa Kim", .accepted, optional: true),
+        ])
+        let designGuests = Attendee.sortedForDisplay([
+            guest("sam@example.com", "Sam Chen", .accepted, organizer: true),
+            guest("alex@example.com", "Alex Rivera", .accepted, isSelf: true),
+            guest("jordan@example.com", "Jordan Patel", .tentative, note: "Reviewing mocks now"),
+            guest("priya@example.com", "Priya Nair", .needsAction),
+            guest("devon@example.com", "Devon Brooks", .declined, optional: true),
+        ])
+        let interviewGuests = Attendee.sortedForDisplay([
+            guest("priya@example.com", "Priya Nair", .accepted, organizer: true),
+            guest("alex@example.com", "Alex Rivera", .tentative, note: "Joining 5 min late", isSelf: true),
+            guest("sam@example.com", "Sam Chen", .accepted),
+            guest("elena@example.com", "Elena Rossi", .needsAction, optional: true),
+        ])
+        let planningGuests = Attendee.sortedForDisplay([
+            guest("elena@example.com", "Elena Rossi", .accepted, organizer: true),
+            guest("alex@example.com", "Alex Rivera", .needsAction, isSelf: true),
+            guest("sam@example.com", "Sam Chen", .accepted),
+            guest("jordan@example.com", "Jordan Patel", .accepted),
+            guest("priya@example.com", "Priya Nair", .accepted, note: "Bringing hiring spreadsheet"),
+            guest("marcus@example.com", "Marcus Wu", .accepted),
+            guest("tessa@example.com", "Tessa Kim", .accepted, optional: true),
+            guest("devon@example.com", "Devon Brooks", .tentative, note: "Have a conflict at 3pm"),
+            guest("noah@example.com", "Noah Alvarez", .tentative),
+            guest("hannah@example.com", "Hannah Lin", .needsAction),
+            guest("omar@example.com", "Omar Hassan", .needsAction, optional: true),
+            guest("claire@example.com", "Claire Bennett", .declined, note: "Out on PTO"),
+        ])
+        let vendorGuests = Attendee.sortedForDisplay([
+            guest("rep@vendor.example", "Taylor Morgan", .accepted, organizer: true),
+            guest("alex@example.com", "Alex Rivera", .declined, isSelf: true),
+            guest("sam@example.com", "Sam Chen", .tentative),
+        ])
+        let oneOnOneGuests = Attendee.sortedForDisplay([
+            guest("alex@example.com", "Alex Rivera", .accepted, organizer: true, isSelf: true),
+            guest("jordan@example.com", "Jordan Patel", .accepted),
+        ])
+        let tokyoGuests = Attendee.sortedForDisplay([
+            guest("kenji@example.jp", "Kenji Sato", .accepted, organizer: true),
+            guest("alex@example.com", "Alex Rivera", .accepted, isSelf: true),
+            guest("mika@example.jp", "Mika Tanaka", .accepted),
+            guest("haruto@example.jp", "Haruto Suzuki", .tentative),
+            guest("yui@example.jp", "Yui Takahashi", .needsAction),
+            guest("sam@example.com", "Sam Chen", .declined, optional: true),
+        ])
+        let offsiteGuests = Attendee.sortedForDisplay(
+            planningGuests.map { attendee in
+                Attendee(
+                    email: attendee.email,
+                    name: attendee.name,
+                    attendance: attendee.isSelf ? .accepted : attendee.attendance,
+                    note: attendee.note,
+                    isOrganizer: attendee.isSelf,
+                    isOptional: attendee.isOptional,
+                    isSelf: attendee.isSelf
+                )
+            } + [
+                guest("leo@example.com", "Leo Park", .accepted),
+                guest("zoe@example.com", "Zoe Adams", .accepted),
+            ]
+        )
+        return [
             timed(work, "focus", "Focus time", day: 0, at: 8, 0, minutes: 90, attendance: .accepted),
-            timed(work, "standup", "Team standup", day: 0, at: 9, 30, minutes: 15, meet: "abc-defg-hij", attendees: 8, attendance: .accepted, series: "standup-series"),
-            timed(work, "design", "Design review: onboarding", day: 0, at: 11, 0, minutes: 60, location: "Room 4B", meet: "kmn-opqr-stu", attendees: 5, attendance: .accepted),
-            timed(work, "interview", "Interview loop sync", day: 0, at: 11, 30, minutes: 30, attendees: 4, attendance: .tentative, attendanceNote: "Joining 5 min late"),
+            timed(work, "standup", "Team standup", day: 0, at: 9, 30, minutes: 15, meet: "abc-defg-hij", attendees: standupGuests, attendance: .accepted, series: "standup-series"),
+            timed(work, "design", "Design review: onboarding", day: 0, at: 11, 0, minutes: 60, location: "Room 4B", meet: "kmn-opqr-stu", attendees: designGuests, attendance: .accepted),
+            timed(work, "interview", "Interview loop sync", day: 0, at: 11, 30, minutes: 30, attendees: interviewGuests, attendance: .tentative, attendanceNote: "Joining 5 min late"),
             timed(personal, "lunch", "Lunch with Sam", day: 0, at: 12, 30, minutes: 60, location: "Tartine Manufactory"),
-            timed(work, "planning", "Q1 planning", day: 0, at: 14, 0, minutes: 90, notes: "Bring the draft roadmap and the hiring plan.", meet: "vwx-yzab-cde", attendees: 12, attendance: .needsAction),
-            timed(work, "skip", "Vendor demo", day: 0, at: 16, 0, minutes: 30, attendees: 3, attendance: .declined),
+            timed(work, "planning", "Q1 planning", day: 0, at: 14, 0, minutes: 90, notes: "Bring the draft roadmap and the hiring plan.", meet: "vwx-yzab-cde", attendees: planningGuests, attendance: .needsAction),
+            timed(work, "skip", "Vendor demo", day: 0, at: 16, 0, minutes: 30, attendees: vendorGuests, attendance: .declined),
             timed(family, "pickup", "Pick up Maya", day: 0, at: 17, 15, minutes: 30, location: "Lincoln Elementary"),
             timed(personal, "climb", "Climbing", day: 0, at: 19, 0, minutes: 120, location: "Mission Cliffs"),
             allDay(family, "trash", "Trash night", day: 0),
-            timed(work, "standup-1", "Team standup", day: 1, at: 9, 30, minutes: 15, meet: "abc-defg-hij", attendees: 8, attendance: .accepted, series: "standup-series"),
-            timed(work, "oneonone", "1:1 with Jordan", day: 1, at: 10, 0, minutes: 30, meet: "fgh-ijkl-mno", attendees: 2, attendance: .accepted),
+            timed(work, "standup-1", "Team standup", day: 1, at: 9, 30, minutes: 15, meet: "abc-defg-hij", attendees: standupGuests, attendance: .accepted, series: "standup-series"),
+            timed(work, "oneonone", "1:1 with Jordan", day: 1, at: 10, 0, minutes: 30, meet: "fgh-ijkl-mno", attendees: oneOnOneGuests, attendance: .accepted),
             timed(personal, "dentist", "Dentist", day: 1, at: 15, 0, minutes: 45, location: "450 Sutter St"),
-            timed(work, "late", "Sync with Tokyo team", day: 1, at: 22, 30, minutes: 60, meet: "pqr-stuv-wxy", attendees: 6, attendance: .accepted),
+            timed(work, "late", "Sync with Tokyo team", day: 1, at: 22, 30, minutes: 60, meet: "pqr-stuv-wxy", attendees: tokyoGuests, attendance: .accepted),
             allDay(holidays, "holiday", "Company holiday", day: 3),
             timed(family, "dinner", "Family dinner", day: 3, at: 18, 30, minutes: 120, location: "Grandma's"),
             allDay(personal, "trip", "Trip to Portland", day: 5, through: 7),
             timed(personal, "flight", "Flight AS 1123 SFO → PDX", day: 5, at: 7, 10, minutes: 105, location: "SFO Terminal 2"),
-            timed(work, "standup-8", "Team standup", day: 8, at: 9, 30, minutes: 15, meet: "abc-defg-hij", attendees: 8, attendance: .accepted, series: "standup-series"),
-            timed(work, "offsite", "Team offsite", day: 9, at: 9, 0, minutes: 480, location: "Presidio Officers' Club", attendees: 14, attendance: .accepted),
+            timed(work, "standup-8", "Team standup", day: 8, at: 9, 30, minutes: 15, meet: "abc-defg-hij", attendees: standupGuests, attendance: .accepted, series: "standup-series"),
+            timed(work, "offsite", "Team offsite", day: 9, at: 9, 0, minutes: 480, location: "Presidio Officers' Club", attendees: offsiteGuests, attendance: .accepted),
         ]
+    }
+
+    func guest(
+        _ email: String,
+        _ name: String? = nil,
+        _ attendance: Attendance,
+        note: String? = nil,
+        organizer: Bool = false,
+        optional: Bool = false,
+        isSelf: Bool = false
+    ) -> Attendee {
+        Attendee(
+            email: email,
+            name: name,
+            attendance: attendance,
+            note: note,
+            isOrganizer: organizer,
+            isOptional: optional,
+            isSelf: isSelf
+        )
     }
 
     func timed(
@@ -108,13 +198,13 @@ private struct SampleBuilder {
         location: String? = nil,
         notes: String? = nil,
         meet: String? = nil,
-        attendees: Int = 0,
+        attendees: [Attendee] = [],
         attendance: Attendance? = nil,
         attendanceNote: String? = nil,
         series: String? = nil
     ) -> CalendarEvent {
         let start = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: today.adding(days: day, in: calendar).start(in: calendar))!
-        let isOrganizer = owner.canEditEvents && (attendance == nil || attendance == .accepted)
+        let isOrganizer = owner.canEditEvents && (attendees.first(where: \.isSelf)?.isOrganizer ?? (attendance == nil || attendance == .accepted))
         return CalendarEvent(
             id: EventID(calendar: owner.id, event: id),
             title: title,
@@ -125,7 +215,7 @@ private struct SampleBuilder {
             webURL: URL(string: "https://calendar.google.com/calendar/event?eid=\(id)"),
             attendance: attendance,
             attendanceNote: attendanceNote,
-            attendeeCount: attendees,
+            attendees: attendees,
             canReschedule: isOrganizer,
             occurrence: series.map { Occurrence(series: EventID(calendar: owner.id, event: $0), originalStart: .moment(start)) },
             isOrganizer: isOrganizer,
