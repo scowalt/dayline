@@ -166,6 +166,20 @@ public enum GoogleCalendarAPI {
         guard item.status != "cancelled", item.eventType != "workingLocation", let time = time(start: item.start, end: item.end, eventType: item.eventType) else { return nil }
         let attendees = item.attendees ?? []
         let selfAttendee = attendees.first { $0.isSelf == true }
+        let decodedAttendees = Attendee.sortedForDisplay(
+            attendees.compactMap { entry -> Attendee? in
+                guard entry.resource != true, let email = entry.email.flatMap(nonBlank) else { return nil }
+                return Attendee(
+                    email: email,
+                    name: entry.displayName.flatMap(nonBlank),
+                    attendance: entry.responseStatus.flatMap(Attendance.init(rawValue:)) ?? .needsAction,
+                    note: entry.comment.flatMap(nonBlank),
+                    isOrganizer: entry.organizer == true,
+                    isOptional: entry.optional == true,
+                    isSelf: entry.isSelf == true
+                )
+            }
+        )
         let videoEntry = item.conferenceData?.entryPoints?.first { $0.entryPointType == "video" }?.uri
         let isFixedType = fixedEventTypes.contains(item.eventType ?? "default")
         return CalendarEvent(
@@ -179,7 +193,7 @@ public enum GoogleCalendarAPI {
             color: GoogleColors.event(colorID: item.colorId),
             attendance: selfAttendee?.responseStatus.flatMap(Attendance.init(rawValue:)),
             attendanceNote: selfAttendee?.comment.flatMap(nonBlank),
-            attendeeCount: attendees.filter { $0.resource != true }.count,
+            attendees: decodedAttendees,
             canReschedule: calendar.canEditEvents
                 && (item.organizer?.isSelf == true || item.guestsCanModify == true)
                 && item.locked != true
@@ -301,12 +315,20 @@ private struct EventsBody: Decodable {
 
     struct Attendee: Decodable {
         enum CodingKeys: String, CodingKey {
+            case email
+            case displayName
+            case organizer
+            case optional
             case isSelf = "self"
             case resource
             case responseStatus
             case comment
         }
 
+        var email: String?
+        var displayName: String?
+        var organizer: Bool?
+        var optional: Bool?
         var isSelf: Bool?
         var resource: Bool?
         var responseStatus: String?

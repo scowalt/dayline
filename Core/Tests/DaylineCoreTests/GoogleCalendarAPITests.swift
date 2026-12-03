@@ -88,7 +88,11 @@ struct GoogleCalendarAPITests {
             webURL: URL(string: "https://www.google.com/calendar/event?eid=NXFrOGMxdjNmMGQydDluNmU0bTdiMWEwczggYWxleC5yaXZlcmFAZXhhbXBsZS5jb20"),
             color: RGBColor(hex: "#D50000"),
             attendance: .accepted,
-            attendeeCount: 3,
+            attendees: [
+                Attendee(email: "sam@example.com", attendance: .accepted, isOrganizer: true),
+                Attendee(email: "alex.rivera@example.com", attendance: .accepted, isSelf: true),
+                Attendee(email: "jordan@example.com", attendance: .tentative),
+            ],
             canDelete: true,
             canRespond: true
         ))
@@ -106,6 +110,11 @@ struct GoogleCalendarAPITests {
         #expect(tokyo.conferenceURL == URL(string: "https://meet.google.com/abc-defg-hij"))
         #expect(tokyo.attendance == .needsAction)
         #expect(tokyo.attendeeCount == 3)
+        #expect(tokyo.attendees == [
+            Attendee(email: "kenji@example.jp", attendance: .accepted, isOrganizer: true),
+            Attendee(email: "alex.rivera@example.com", attendance: .needsAction, isSelf: true),
+            Attendee(email: "mika@example.jp", attendance: .declined),
+        ])
 
         let busy = try #require(events["busyblock"])
         #expect(busy.title == GoogleCalendarAPI.untitledEvent)
@@ -345,6 +354,43 @@ struct GoogleCalendarAPITests {
             start: utc(2026, 12, 11, 18, 0),
             end: utc(2026, 12, 11, 22, 0)
         ))
+    }
+
+    @Test func attendeesDecodeRolesNotesAndCanonicalOrderExcludingResources() throws {
+        let json = #"""
+        {
+          "kind": "calendar#events",
+          "items": [
+            {
+              "id": "review",
+              "status": "confirmed",
+              "summary": "Architecture review",
+              "start": { "dateTime": "2026-11-20T16:00:00Z" },
+              "end": { "dateTime": "2026-11-20T17:00:00Z" },
+              "attendees": [
+                { "email": "room4b@resource.calendar.google.com", "displayName": "Room 4B", "resource": true, "responseStatus": "accepted" },
+                { "email": "   ", "displayName": "Ghost", "responseStatus": "accepted" },
+                { "email": "zoe@example.com", "displayName": "  Zoe Adams ", "optional": true, "responseStatus": "accepted", "comment": "  Dialing in  " },
+                { "email": "alex.rivera@example.com", "displayName": "Alex Rivera", "self": true, "responseStatus": "tentative", "comment": "   " },
+                { "email": "sam@example.com", "displayName": "Sam Chen", "responseStatus": "unknownStatus" },
+                { "email": "elena@example.com", "displayName": "Elena Rossi", "organizer": true, "responseStatus": "declined", "comment": "Delegated to Sam" },
+                { "email": "devon@example.com", "responseStatus": "accepted" }
+              ]
+            }
+          ]
+        }
+        """#
+        let page = try GoogleCalendarAPI.eventsPage(from: GoogleFixtures.response(json), calendar: owned)
+        let review = try #require(page.items.first)
+
+        #expect(review.attendeeCount == 5)
+        #expect(review.attendees == [
+            Attendee(email: "elena@example.com", name: "Elena Rossi", attendance: .declined, note: "Delegated to Sam", isOrganizer: true),
+            Attendee(email: "devon@example.com", attendance: .accepted),
+            Attendee(email: "zoe@example.com", name: "Zoe Adams", attendance: .accepted, note: "Dialing in", isOptional: true),
+            Attendee(email: "alex.rivera@example.com", name: "Alex Rivera", attendance: .tentative, isSelf: true),
+            Attendee(email: "sam@example.com", name: "Sam Chen", attendance: .needsAction),
+        ])
     }
 
     @Test func apiErrorsDistinguishExpiredAccessFromOtherFailures() {

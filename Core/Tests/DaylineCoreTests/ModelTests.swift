@@ -79,6 +79,97 @@ struct ModelTests {
         let roundTripped = try JSONDecoder().decode(CalendarVisibility.self, from: JSONEncoder().encode(hiding))
         #expect(roundTripped == hiding)
     }
+
+    @Test func attendeesSortByOrganizerStatusRequiredNameAndEmail() {
+        let input = [
+            Attendee(email: "declined@example.com", name: "Aaron", attendance: .declined),
+            Attendee(email: "optional-accepted@example.com", name: "Alice", attendance: .accepted, isOptional: true),
+            Attendee(email: "tie-b@example.com", name: "Sam Chen", attendance: .accepted),
+            Attendee(email: "tie-a@example.com", name: "Sam Chen", attendance: .accepted),
+            Attendee(email: "awaiting@example.com", name: "Maya", attendance: .needsAction),
+            Attendee(email: "tentative@example.com", name: "Ben", attendance: .tentative),
+            Attendee(email: "organizer@example.com", name: "Zoe", attendance: .declined, isOrganizer: true, isOptional: true),
+            Attendee(email: "required-accepted@example.com", name: "chris@example.com", attendance: .accepted),
+        ]
+
+        let sorted = Attendee.sortedForDisplay(input)
+        #expect(sorted.map(\.email) == [
+            "organizer@example.com",
+            "required-accepted@example.com",
+            "tie-a@example.com",
+            "tie-b@example.com",
+            "optional-accepted@example.com",
+            "tentative@example.com",
+            "awaiting@example.com",
+            "declined@example.com",
+        ])
+    }
+
+    @Test func legacyCalendarEventWithoutAttendeesDecodesCleanly() throws {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let event = CalendarEvent(
+            id: EventID(calendar: CalendarID(rawValue: "work"), event: "legacy"),
+            title: "Legacy sync",
+            time: .timed(start: now, end: now.addingTimeInterval(1800)),
+            attendance: .accepted,
+            canReschedule: false,
+            isOrganizer: false,
+            canDelete: true,
+            canRespond: true
+        )
+        let encoded = try JSONEncoder().encode(event)
+        var raw = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        raw.removeValue(forKey: "attendees")
+        raw["attendeeCount"] = 4
+        let legacyData = try JSONSerialization.data(withJSONObject: raw)
+
+        let decoded = try JSONDecoder().decode(CalendarEvent.self, from: legacyData)
+        #expect(decoded == event)
+        #expect(decoded.attendees.isEmpty)
+        #expect(decoded.attendeeCount == 0)
+    }
+
+    @Test func respondingUpdatesSelfAttendeeAttendanceNoteAndOrder() throws {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let work = CalendarInfo(id: CalendarID(rawValue: "work"), title: "Work", color: RGBColor(red: 0, green: 0, blue: 0), isPrimary: true, isSelectedInGoogle: true, access: .owner)
+        let eventID = EventID(calendar: work.id, event: "planning")
+        let organizer = Attendee(email: "elena@example.com", name: "Elena", attendance: .accepted, isOrganizer: true)
+        let peer = Attendee(email: "sam@example.com", name: "Sam", attendance: .tentative, note: "Maybe late")
+        let me = Attendee(email: "alex@example.com", name: "Alex", attendance: .needsAction, isSelf: true)
+        let event = CalendarEvent(
+            id: eventID,
+            title: "Q1 planning",
+            time: .timed(start: now, end: now.addingTimeInterval(3600)),
+            attendance: .needsAction,
+            attendees: Attendee.sortedForDisplay([organizer, peer, me]),
+            canRespond: true
+        )
+        let snapshot = Snapshot(
+            accounts: [AccountSnapshot(account: Account(email: "alex@example.com"), calendars: [work], events: [event])],
+            range: DateInterval(start: now, duration: 3600),
+            fetchedAt: now
+        )
+
+        let accepted = snapshot.responding(.event(eventID), with: .accepted, note: "  Will bring slides  ")
+        let updated = try #require(accepted.events.first)
+        #expect(updated.attendance == .accepted)
+        #expect(updated.attendanceNote == "Will bring slides")
+        #expect(updated.attendees == [
+            organizer,
+            Attendee(email: "alex@example.com", name: "Alex", attendance: .accepted, note: "Will bring slides", isSelf: true),
+            peer,
+        ])
+
+        let declined = accepted.responding(.event(eventID), with: .declined, note: "   ")
+        let cleared = try #require(declined.events.first)
+        #expect(cleared.attendance == .declined)
+        #expect(cleared.attendanceNote == nil)
+        #expect(cleared.attendees == [
+            organizer,
+            peer,
+            Attendee(email: "alex@example.com", name: "Alex", attendance: .declined, note: nil, isSelf: true),
+        ])
+    }
 }
 
 struct MultiAccountSnapshotTests {

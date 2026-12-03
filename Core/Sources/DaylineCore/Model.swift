@@ -130,6 +130,65 @@ public enum Attendance: String, Hashable, Codable, Sendable {
     case tentative
     case declined
     case needsAction
+
+    fileprivate var displayRank: Int {
+        switch self {
+        case .accepted: 0
+        case .tentative: 1
+        case .needsAction: 2
+        case .declined: 3
+        }
+    }
+}
+
+public struct Attendee: Identifiable, Hashable, Codable, Sendable {
+    public var id: String { email }
+    public var email: String
+    public var name: String?
+    public var attendance: Attendance
+    public var note: String?
+    public var isOrganizer: Bool
+    public var isOptional: Bool
+    public var isSelf: Bool
+
+    public init(
+        email: String,
+        name: String? = nil,
+        attendance: Attendance = .needsAction,
+        note: String? = nil,
+        isOrganizer: Bool = false,
+        isOptional: Bool = false,
+        isSelf: Bool = false
+    ) {
+        self.email = email
+        self.name = name
+        self.attendance = attendance
+        self.note = note
+        self.isOrganizer = isOrganizer
+        self.isOptional = isOptional
+        self.isSelf = isSelf
+    }
+
+    public var displayName: String { name ?? email }
+
+    public static func sortedForDisplay(_ attendees: [Attendee]) -> [Attendee] {
+        attendees.sorted { lhs, rhs in
+            if lhs.isOrganizer != rhs.isOrganizer {
+                return lhs.isOrganizer
+            }
+            if lhs.attendance.displayRank != rhs.attendance.displayRank {
+                return lhs.attendance.displayRank < rhs.attendance.displayRank
+            }
+            if lhs.isOptional != rhs.isOptional {
+                return !lhs.isOptional
+            }
+            let nameOrder = lhs.displayName.localizedStandardCompare(rhs.displayName)
+            if nameOrder != .orderedSame {
+                return nameOrder == .orderedAscending
+            }
+            return lhs.email < rhs.email
+        }
+    }
 }
 
 public enum EventResponse: String, Hashable, Codable, Sendable, CaseIterable {
@@ -231,7 +290,7 @@ public struct CalendarEvent: Identifiable, Hashable, Codable, Sendable {
     public var color: RGBColor?
     public var attendance: Attendance?
     public var attendanceNote: String?
-    public var attendeeCount: Int
+    public var attendees: [Attendee]
     public var canReschedule: Bool
     public var occurrence: Occurrence?
     public var isOrganizer: Bool
@@ -249,7 +308,7 @@ public struct CalendarEvent: Identifiable, Hashable, Codable, Sendable {
         color: RGBColor? = nil,
         attendance: Attendance? = nil,
         attendanceNote: String? = nil,
-        attendeeCount: Int = 0,
+        attendees: [Attendee] = [],
         canReschedule: Bool = false,
         occurrence: Occurrence? = nil,
         isOrganizer: Bool = false,
@@ -266,13 +325,37 @@ public struct CalendarEvent: Identifiable, Hashable, Codable, Sendable {
         self.color = color
         self.attendance = attendance
         self.attendanceNote = attendanceNote
-        self.attendeeCount = attendeeCount
+        self.attendees = attendees
         self.canReschedule = canReschedule
         self.occurrence = occurrence
         self.isOrganizer = isOrganizer
         self.canDelete = canDelete
         self.canRespond = canRespond
     }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try container.decode(EventID.self, forKey: .id),
+            title: try container.decode(String.self, forKey: .title),
+            time: try container.decode(EventTime.self, forKey: .time),
+            location: try container.decodeIfPresent(String.self, forKey: .location),
+            notes: try container.decodeIfPresent(String.self, forKey: .notes),
+            conferenceURL: try container.decodeIfPresent(URL.self, forKey: .conferenceURL),
+            webURL: try container.decodeIfPresent(URL.self, forKey: .webURL),
+            color: try container.decodeIfPresent(RGBColor.self, forKey: .color),
+            attendance: try container.decodeIfPresent(Attendance.self, forKey: .attendance),
+            attendanceNote: try container.decodeIfPresent(String.self, forKey: .attendanceNote),
+            attendees: try container.decodeIfPresent([Attendee].self, forKey: .attendees) ?? [],
+            canReschedule: try container.decode(Bool.self, forKey: .canReschedule),
+            occurrence: try container.decodeIfPresent(Occurrence.self, forKey: .occurrence),
+            isOrganizer: try container.decode(Bool.self, forKey: .isOrganizer),
+            canDelete: try container.decode(Bool.self, forKey: .canDelete),
+            canRespond: try container.decode(Bool.self, forKey: .canRespond)
+        )
+    }
+
+    public var attendeeCount: Int { attendees.count }
 
     public var calendarID: CalendarID { id.calendar }
 
@@ -394,6 +477,11 @@ public struct Snapshot: Hashable, Codable, Sendable {
             for eventIndex in snapshot.accounts[index].events.indices where target.matches(snapshot.accounts[index].events[eventIndex]) {
                 snapshot.accounts[index].events[eventIndex].attendance = response.attendance
                 snapshot.accounts[index].events[eventIndex].attendanceNote = normalizedNote
+                for attendeeIndex in snapshot.accounts[index].events[eventIndex].attendees.indices where snapshot.accounts[index].events[eventIndex].attendees[attendeeIndex].isSelf {
+                    snapshot.accounts[index].events[eventIndex].attendees[attendeeIndex].attendance = response.attendance
+                    snapshot.accounts[index].events[eventIndex].attendees[attendeeIndex].note = normalizedNote
+                }
+                snapshot.accounts[index].events[eventIndex].attendees = Attendee.sortedForDisplay(snapshot.accounts[index].events[eventIndex].attendees)
             }
         }
         return snapshot
