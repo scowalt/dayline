@@ -51,7 +51,10 @@ xtool dev build --triple arm64-apple-ios-simulator
 ```sh
 scripts/sim run -demo
 scripts/sim screenshot agenda.png
+scripts/sim shutdown
 ```
+
+Run `scripts/sim shutdown` when you finish with the simulator. Each booted simulator runs over 150 processes on the Mac, and a few left running use up the per-user process limit on minith, which then refuses every SSH command.
 
 The `-demo` launch argument signs in to sample data instead of Google. Add `-offline` to make every move and delete fail as if the phone had no connection, so they stay queued. Relaunch with only `-demo` to send them.
 
