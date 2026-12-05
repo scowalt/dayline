@@ -191,6 +191,7 @@ public enum GoogleCalendarAPI {
             conferenceURL: (videoEntry ?? item.hangoutLink).flatMap(URL.init(string:)),
             webURL: item.htmlLink.flatMap(URL.init(string:)),
             color: GoogleColors.event(colorID: item.colorId),
+            availability: item.transparency == "transparent" ? .free : .busy,
             attendance: selfAttendee?.responseStatus.flatMap(Attendance.init(rawValue:)),
             attendanceNote: selfAttendee?.comment.flatMap(nonBlank),
             attendees: decodedAttendees,
@@ -287,6 +288,7 @@ private struct EventsBody: Decodable {
         var location: String?
         var htmlLink: String?
         var colorId: String?
+        var transparency: String?
         var start: Time?
         var end: Time?
         var attendees: [Attendee]?

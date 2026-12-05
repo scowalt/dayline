@@ -152,10 +152,20 @@ private struct ColumnHeaders: View {
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(snapshot.color(of: event).opacity(0.25), in: .rect(cornerRadius: 4))
+                                .background {
+                                    let tint = snapshot.color(of: event)
+                                    if event.availability == .free {
+                                        RoundedRectangle(cornerRadius: 4)
+                                            .fill(tint.opacity(0.08))
+                                            .strokeBorder(tint.opacity(0.75), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                                    } else {
+                                        RoundedRectangle(cornerRadius: 4)
+                                            .fill(tint.opacity(0.25))
+                                    }
+                                }
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("\(event.title), all day")
+                        .accessibilityLabel(event.availability == .free ? "\(event.title), all day, Free" : "\(event.title), all day")
                     }
                 }
                 .padding(.horizontal, 2)
@@ -493,32 +503,40 @@ private struct EventBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             if height < 34 {
-                Text("\(Text(event.title).fontWeight(.semibold))  \(Text(timeText).foregroundStyle(.secondary))")
+                Text("\(Text(event.title).fontWeight(.semibold))  \(Text(subtitleText).foregroundStyle(.secondary))")
                     .lineLimit(1)
             } else {
                 Text(event.title)
                     .fontWeight(.semibold)
                     .strikethrough(event.attendance == .declined)
                     .lineLimit(max(1, Int((height - 18) / 15)))
-                Text(timeText)
+                Text(subtitleText)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         }
         .font(.caption)
-        .padding(.leading, 7)
+        .padding(.leading, event.availability == .free ? 6 : 7)
         .padding(.trailing, 3)
         .padding(.vertical, height < 34 ? 1 : 3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
-            RoundedRectangle(cornerRadius: 5)
-                .fill(isLifted ? AnyShapeStyle(color) : AnyShapeStyle(color.opacity(event.attendance?.awaitsDecision == true ? 0.08 : 0.22)))
-                .strokeBorder(color, lineWidth: event.attendance?.awaitsDecision == true ? 1 : 0)
+            if event.availability == .free {
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(isLifted ? AnyShapeStyle(color) : AnyShapeStyle(color.opacity(0.05)))
+                    .strokeBorder(color.opacity(0.75), style: StrokeStyle(lineWidth: 1.25, dash: [4, 3]))
+            } else {
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(isLifted ? AnyShapeStyle(color) : AnyShapeStyle(color.opacity(event.attendance?.awaitsDecision == true ? 0.08 : 0.22)))
+                    .strokeBorder(color, lineWidth: event.attendance?.awaitsDecision == true ? 1 : 0)
+            }
         }
         .overlay(alignment: .leading) {
-            UnevenRoundedRectangle(topLeadingRadius: 5, bottomLeadingRadius: 5)
-                .fill(color)
-                .frame(width: 3)
+            if event.availability != .free {
+                UnevenRoundedRectangle(topLeadingRadius: 5, bottomLeadingRadius: 5)
+                    .fill(color)
+                    .frame(width: 3)
+            }
         }
         .foregroundStyle(isLifted ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
         .clipShape(.rect(cornerRadius: 5))
@@ -526,7 +544,11 @@ private struct EventBlock: View {
         .opacity(event.attendance == .declined ? 0.5 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(event.title)
-        .accessibilityValue(timeText)
+        .accessibilityValue(subtitleText)
+    }
+
+    private var subtitleText: String {
+        event.availability == .free ? "\(timeText) · Free" : timeText
     }
 
     private var timeText: String {

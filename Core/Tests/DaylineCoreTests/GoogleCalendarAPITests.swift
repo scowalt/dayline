@@ -72,6 +72,45 @@ struct GoogleCalendarAPITests {
         ])
     }
 
+    @Test func transparencyMapsTransparentToFreeAndDefaultsToBusy() throws {
+        let body = """
+        {
+          "items": [
+            {
+              "id": "free-event",
+              "status": "confirmed",
+              "summary": "Lunch hold",
+              "transparency": "transparent",
+              "start": { "dateTime": "2026-11-20T17:00:00Z" },
+              "end": { "dateTime": "2026-11-20T18:00:00Z" }
+            },
+            {
+              "id": "opaque-event",
+              "status": "confirmed",
+              "summary": "Design review",
+              "transparency": "opaque",
+              "start": { "dateTime": "2026-11-20T18:00:00Z" },
+              "end": { "dateTime": "2026-11-20T19:00:00Z" }
+            },
+            {
+              "id": "default-event",
+              "status": "confirmed",
+              "summary": "Standup",
+              "start": { "dateTime": "2026-11-20T19:00:00Z" },
+              "end": { "dateTime": "2026-11-20T19:30:00Z" }
+            }
+          ]
+        }
+        """
+        let page = try GoogleCalendarAPI.eventsPage(from: GoogleFixtures.response(body), calendar: owned)
+        let byID = Dictionary(uniqueKeysWithValues: page.items.map { ($0.id.event, $0.availability) })
+        #expect(byID == [
+            "free-event": .free,
+            "opaque-event": .busy,
+            "default-event": .busy,
+        ])
+    }
+
     @Test func timedEventsKeepTheirInstantsAttendanceAndConference() throws {
         let page = try GoogleCalendarAPI.eventsPage(from: GoogleFixtures.response(GoogleFixtures.eventsFirstPage), calendar: owned)
         #expect(page.nextPageToken == "events-p2")
