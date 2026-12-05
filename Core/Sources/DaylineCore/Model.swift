@@ -125,6 +125,11 @@ public enum Deletion: Hashable, Codable, Sendable {
     }
 }
 
+public enum Availability: String, Hashable, Codable, Sendable {
+    case busy
+    case free
+}
+
 public enum Attendance: String, Hashable, Codable, Sendable {
     case accepted
     case tentative
@@ -288,6 +293,7 @@ public struct CalendarEvent: Identifiable, Hashable, Codable, Sendable {
     public var conferenceURL: URL?
     public var webURL: URL?
     public var color: RGBColor?
+    public var availability: Availability
     public var attendance: Attendance?
     public var attendanceNote: String?
     public var attendees: [Attendee]
@@ -306,6 +312,7 @@ public struct CalendarEvent: Identifiable, Hashable, Codable, Sendable {
         conferenceURL: URL? = nil,
         webURL: URL? = nil,
         color: RGBColor? = nil,
+        availability: Availability = .busy,
         attendance: Attendance? = nil,
         attendanceNote: String? = nil,
         attendees: [Attendee] = [],
@@ -323,6 +330,7 @@ public struct CalendarEvent: Identifiable, Hashable, Codable, Sendable {
         self.conferenceURL = conferenceURL
         self.webURL = webURL
         self.color = color
+        self.availability = availability
         self.attendance = attendance
         self.attendanceNote = attendanceNote
         self.attendees = attendees
@@ -344,6 +352,7 @@ public struct CalendarEvent: Identifiable, Hashable, Codable, Sendable {
             conferenceURL: try container.decodeIfPresent(URL.self, forKey: .conferenceURL),
             webURL: try container.decodeIfPresent(URL.self, forKey: .webURL),
             color: try container.decodeIfPresent(RGBColor.self, forKey: .color),
+            availability: try container.decodeIfPresent(Availability.self, forKey: .availability) ?? .busy,
             attendance: try container.decodeIfPresent(Attendance.self, forKey: .attendance),
             attendanceNote: try container.decodeIfPresent(String.self, forKey: .attendanceNote),
             attendees: try container.decodeIfPresent([Attendee].self, forKey: .attendees) ?? [],

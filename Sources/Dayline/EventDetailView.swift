@@ -80,6 +80,7 @@ private struct EventDetails: View {
                     Image(systemName: "calendar")
                 }
                 .accessibilityElement(children: .combine)
+                LabeledContent("Availability", value: event.availability == .free ? "Free" : "Busy")
             }
             if let url = event.conferenceURL {
                 Section {

@@ -12,14 +12,14 @@ struct EventRow: View {
     var body: some View {
         HStack(spacing: 12) {
             HStack(spacing: 12) {
-                CalendarBar(color: color, isOutlined: event.attendance?.awaitsDecision == true)
+                CalendarBar(color: color, style: barStyle)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(event.title)
                         .font(.body.weight(.medium))
                         .strikethrough(isDeclined)
                         .lineLimit(2)
                     HStack(spacing: 6) {
-                        Text(portion.timeText)
+                        Text(event.availability == .free ? "\(portion.timeText) · Free" : portion.timeText)
                             .foregroundStyle(.secondary)
                         if let badge = event.attendance?.badge {
                             AttendanceBadge(text: badge)
@@ -49,8 +49,18 @@ struct EventRow: View {
 
     private var isDeclined: Bool { event.attendance == .declined }
 
+    private var barStyle: CalendarBar.Style {
+        if event.availability == .free {
+            return .dashed
+        }
+        return event.attendance?.awaitsDecision == true ? .outlined : .solid
+    }
+
     private var accessibilityStatus: String {
         var parts: [String] = []
+        if event.availability == .free {
+            parts.append("Free")
+        }
         if let attendance = event.attendance, attendance != .accepted {
             parts.append(attendance.label)
         }
@@ -68,12 +78,12 @@ struct AllDayRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            CalendarBar(color: color, isOutlined: false)
+            CalendarBar(color: color, style: event.availability == .free ? .dashed : .solid)
             Text(event.title)
                 .font(.subheadline.weight(.medium))
                 .lineLimit(1)
             Spacer(minLength: 8)
-            Text(portion.timeText)
+            Text(event.availability == .free ? "\(portion.timeText) · Free" : portion.timeText)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -103,16 +113,42 @@ struct NowMarker: View {
 }
 
 struct CalendarBar: View {
+    enum Style {
+        case solid
+        case outlined
+        case dashed
+    }
+
     let color: Color
-    let isOutlined: Bool
+    let style: Style
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 2)
-            .fill(isOutlined ? color.opacity(0.18) : color)
-            .strokeBorder(color, lineWidth: isOutlined ? 1.5 : 0)
-            .frame(width: 4)
-            .frame(maxHeight: .infinity)
-            .accessibilityHidden(true)
+        Group {
+            switch style {
+            case .solid:
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(color)
+            case .outlined:
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(color.opacity(0.18))
+                    .strokeBorder(color, lineWidth: 1.5)
+            case .dashed:
+                Line()
+                    .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [5, 4]))
+            }
+        }
+        .frame(width: 4)
+        .frame(maxHeight: .infinity)
+        .accessibilityHidden(true)
+    }
+
+    private nonisolated struct Line: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            path.move(to: CGPoint(x: rect.midX, y: rect.minY + 2))
+            path.addLine(to: CGPoint(x: rect.midX, y: max(rect.minY + 2, rect.maxY - 2)))
+            return path
+        }
     }
 }
 
