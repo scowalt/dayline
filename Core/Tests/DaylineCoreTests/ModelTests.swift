@@ -105,6 +105,21 @@ struct ModelTests {
         ])
     }
 
+    @Test func legacyCalendarEventWithoutAvailabilityDecodesAsBusy() throws {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let event = CalendarEvent(
+            id: EventID(calendar: CalendarID(rawValue: "work"), event: "legacy-avail"),
+            title: "Legacy sync",
+            time: .timed(start: now, end: now.addingTimeInterval(1800))
+        )
+        let encoded = try JSONEncoder().encode(event)
+        var json = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        json.removeValue(forKey: "availability")
+        let stripped = try JSONSerialization.data(withJSONObject: json)
+        let decoded = try JSONDecoder().decode(CalendarEvent.self, from: stripped)
+        #expect(decoded.availability == .busy)
+    }
+
     @Test func legacyCalendarEventWithoutAttendeesDecodesCleanly() throws {
         let now = Date(timeIntervalSince1970: 1_790_000_000)
         let event = CalendarEvent(
