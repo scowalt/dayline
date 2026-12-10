@@ -6,39 +6,42 @@ import SwiftUI
 struct RootView: View {
     let model: AppModel
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        content
+            .onOpenURL { url in
+                if let link = DeepLink(url: url) {
+                    model.open(link)
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .active:
+                    Task { await model.refreshIfStale() }
+                case .background:
+                    model.scheduleBackgroundDrain()
+                default:
+                    break
+                }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
         switch model.phase {
-        case .launching, .signingIn:
-            ProgressView()
-        case .signedOut(let issue):
-            VStack(spacing: 16) {
-                Text("Dayline").font(.largeTitle.bold())
-                if let issue {
-                    Text(String(describing: issue)).foregroundStyle(.secondary)
-                }
-                Button("Sign in with Google") {
-                    Task { await model.signIn(authorize: authorize) }
-                }
-                .buttonStyle(.borderedProminent)
+        case .launching:
+            Color.clear
+        case .signedOut, .signingIn:
+            SignInView(issue: signInIssue, isSigningIn: model.phase == .signingIn) {
+                Task { await model.signIn(authorize: webAuthenticationSession.authorize) }
             }
         case .signedIn(let state):
-            NavigationStack {
-                List(model.visibleEvents) { event in
-                    Text(event.title)
-                }
-                .refreshable { await model.refresh() }
-                .navigationTitle(state.account.email)
-            }
+            AgendaView(model: model, state: state)
         }
     }
 
-    private func authorize(url: URL, callbackScheme: String) async throws -> URL {
-        try await webAuthenticationSession.authenticate(
-            using: url,
-            callback: .customScheme(callbackScheme),
-            preferredBrowserSession: .shared,
-            additionalHeaderFields: [:]
-        )
+    private var signInIssue: CalendarServiceError? {
+        guard case .signedOut(let issue) = model.phase else { return nil }
+        return issue
     }
 }

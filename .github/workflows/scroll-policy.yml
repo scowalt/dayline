@@ -1,0 +1,17 @@
+name: Scroll policy
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  scroll-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Reject @State writes on every scroll frame
+        run: python3 .scroll-policy/check.py
+      - name: Test the scroll policy
+        run: python3 -m unittest discover -s .scroll-policy -p 'test_*.py'
