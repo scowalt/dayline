@@ -5,6 +5,16 @@ public struct CalendarPreferences: Sendable {
     private struct Stored: Codable {
         var visibility = CalendarVisibility()
         var usesDemoData = false
+        var meetingAlarm = MeetingAlarmSettings()
+
+        init() {}
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            visibility = try container.decodeIfPresent(CalendarVisibility.self, forKey: .visibility) ?? CalendarVisibility()
+            usesDemoData = try container.decodeIfPresent(Bool.self, forKey: .usesDemoData) ?? false
+            meetingAlarm = try container.decodeIfPresent(MeetingAlarmSettings.self, forKey: .meetingAlarm) ?? MeetingAlarmSettings()
+        }
     }
 
     private let file: URL?
@@ -21,6 +31,11 @@ public struct CalendarPreferences: Sendable {
     public var usesDemoData: Bool {
         get { stored.usesDemoData }
         nonmutating set { update { $0.usesDemoData = newValue } }
+    }
+
+    public var meetingAlarm: MeetingAlarmSettings {
+        get { stored.meetingAlarm }
+        nonmutating set { update { $0.meetingAlarm = newValue } }
     }
 
     public func reset() {

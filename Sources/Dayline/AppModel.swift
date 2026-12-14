@@ -73,6 +73,8 @@ final class AppModel {
 
     private(set) var phase: Phase = .launching
     private(set) var visibility: CalendarVisibility
+    private(set) var meetingAlarm: MeetingAlarmSettings
+    private(set) var meetingAlarmDenied = false
     private(set) var pendingLink: DeepLink?
     let isDemo: Bool
     private let service: any CalendarService
@@ -80,6 +82,8 @@ final class AppModel {
     private let outboxStore: OutboxStore?
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
     @ObservationIgnored private var sentCount = 0
+    @ObservationIgnored private var isReconcilingAlarms = false
+    @ObservationIgnored private var isAlarmReconcileQueued = false
 
     init(
         service: any CalendarService,
@@ -93,6 +97,7 @@ final class AppModel {
         self.isDemo = isDemo
         preferences.usesDemoData = isDemo
         visibility = preferences.visibility
+        meetingAlarm = preferences.meetingAlarm
     }
 
     convenience init(launchArguments: [String]) {
@@ -130,9 +135,11 @@ final class AppModel {
         watchNetwork()
         guard let session = await service.restore() else {
             phase = .signedOut(nil)
+            await reconcileAlarms()
             return
         }
         phase = .signedIn(SignedIn(session, outbox: storedOutbox(for: session)))
+        await reconcileAlarms()
         await drain()
         await refresh()
     }
@@ -182,6 +189,7 @@ final class AppModel {
             let session = try await service.signIn(authorize: authorize, loginHint: loginHint)
             phase = .signedIn(SignedIn(session, outbox: storedOutbox(for: session)))
             WidgetCenter.shared.reloadAllTimelines()
+            await reconcileAlarms()
             if session.snapshot == nil {
                 await refresh()
             }
@@ -206,6 +214,7 @@ final class AppModel {
                 $0.isRefreshQueued = $0.isRefreshing
             }
             WidgetCenter.shared.reloadAllTimelines()
+            await reconcileAlarms()
             await drain()
         } catch {
             update {
@@ -232,10 +241,12 @@ final class AppModel {
                 guard case .signedIn = phase else { return }
                 phase = .signedOut(error)
                 WidgetCenter.shared.reloadAllTimelines()
+                await reconcileAlarms()
                 return
             }
         } while isRefreshQueued
         update { $0.isRefreshing = false }
+        await reconcileAlarms()
         await drain()
     }
 
@@ -273,6 +284,7 @@ final class AppModel {
             phase = .signedOut(nil)
         }
         WidgetCenter.shared.reloadAllTimelines()
+        await reconcileAlarms()
     }
 
     func reschedule(_ event: CalendarEvent, to time: EventTime, notifyGuests: Bool) async {
@@ -298,6 +310,7 @@ final class AppModel {
             $0.changeIssue = nil
         }
         log(OutboxLog.queued(pending, replacing: replaced), account: pending.account)
+        await reconcileAlarms()
         await drain()
     }
 
@@ -339,6 +352,7 @@ final class AppModel {
                         ChangeIssue(change: pending.change.kind, account: $0, eventTitle: pending.eventTitle, error: error)
                     }
                 }
+                await reconcileAlarms()
             }
         }
         update { $0.isDraining = false }
@@ -348,13 +362,17 @@ final class AppModel {
         log(OutboxLog.backgroundStarted)
         let sentBefore = sentCount
         await start()
-        await drain()
+        if meetingAlarm.isOn {
+            await refreshIfStale()
+        } else {
+            await drain()
+        }
         log(OutboxLog.backgroundFinished(sent: sentCount - sentBefore, queued: outbox.changes.count))
         scheduleBackgroundDrain()
     }
 
     func scheduleBackgroundDrain() {
-        guard let state = signedIn, !state.outbox.isEmpty else { return }
+        guard let state = signedIn, !state.outbox.isEmpty || meetingAlarm.isOn else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.drainTaskIdentifier)
         request.earliestBeginDate = .now.addingTimeInterval(15 * 60)
         try? BGTaskScheduler.shared.submit(request)
@@ -368,6 +386,7 @@ final class AppModel {
         visibility.overrides[calendar] = visible
         preferences.visibility = visibility
         WidgetCenter.shared.reloadAllTimelines()
+        Task { await reconcileAlarms() }
         if visible {
             Task { await refresh() }
         }
@@ -377,12 +396,51 @@ final class AppModel {
         visibility.hide(title: title)
         preferences.visibility = visibility
         WidgetCenter.shared.reloadAllTimelines()
+        Task { await reconcileAlarms() }
     }
 
     func showEvents(titled title: String) {
         visibility.show(title: title)
         preferences.visibility = visibility
         WidgetCenter.shared.reloadAllTimelines()
+        Task { await reconcileAlarms() }
+    }
+
+    func setMeetingAlarm(on: Bool) async {
+        if on {
+            guard await MeetingAlarmScheduler.authorize() else {
+                meetingAlarmDenied = true
+                return
+            }
+            meetingAlarmDenied = false
+        }
+        meetingAlarm.isOn = on
+        preferences.meetingAlarm = meetingAlarm
+        scheduleBackgroundDrain()
+        await reconcileAlarms()
+    }
+
+    func setMeetingAlarm(lead: Int) async {
+        meetingAlarm.lead = lead
+        preferences.meetingAlarm = meetingAlarm
+        await reconcileAlarms()
+    }
+
+    func reconcileAlarms() async {
+        guard !isReconcilingAlarms else {
+            isAlarmReconcileQueued = true
+            return
+        }
+        isReconcilingAlarms = true
+        repeat {
+            isAlarmReconcileQueued = false
+            let planned = snapshot.map {
+                MeetingAlarmPlanner.plan(snapshot: $0, visibility: visibility, settings: meetingAlarm, now: .now)
+            } ?? []
+            await MeetingAlarmScheduler.apply(planned)
+            meetingAlarmDenied = MeetingAlarmScheduler.isDenied
+        } while isAlarmReconcileQueued
+        isReconcilingAlarms = false
     }
 
     func open(_ link: DeepLink) {

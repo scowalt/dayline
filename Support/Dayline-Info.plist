@@ -21,6 +21,8 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Dayline rings an alarm before your video meetings so you join on time.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

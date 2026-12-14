@@ -7,6 +7,7 @@ struct SettingsView: View {
     let model: AppModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+    @Environment(\.openURL) private var openURL
     @State private var accountToSignOut: Account?
     @State private var titleToHide = ""
 
@@ -16,6 +17,7 @@ struct SettingsView: View {
                 ForEach(model.accounts) { account in
                     accountSection(account)
                 }
+                meetingAlarmSection
                 hiddenTitlesSection
                 DiagnosticsSection(model: model, version: Self.version)
                 addAccountSection
@@ -74,6 +76,39 @@ struct SettingsView: View {
                 Text("Hidden calendars are also hidden from Dayline widgets.")
             }
         }
+    }
+
+    private var meetingAlarmSection: some View {
+        let isOn = model.meetingAlarm.isOn && !model.meetingAlarmDenied
+        return Section {
+            Toggle("Meeting Alarm", isOn: Binding(get: { isOn }, set: { on in Task { await model.setMeetingAlarm(on: on) } }))
+            if isOn {
+                Picker("Ring", selection: Binding(get: { model.meetingAlarm.lead }, set: { lead in Task { await model.setMeetingAlarm(lead: lead) } })) {
+                    ForEach(MeetingAlarmSettings.leadChoices, id: \.self) { lead in
+                        Text(Self.leadText(lead)).tag(lead)
+                    }
+                }
+                .pickerStyle(.menu)
+            }
+            if model.meetingAlarmDenied {
+                Button("Open iOS Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        openURL(url)
+                    }
+                }
+            }
+        } footer: {
+            if model.meetingAlarmDenied {
+                Text("Alarms are turned off for Dayline in iOS Settings.")
+            } else {
+                Text("Rings for video meetings on your own calendars, unless you declined. Rings through silent mode and Focus until you stop it.")
+            }
+        }
+    }
+
+    private static func leadText(_ seconds: Int) -> String {
+        let units: Set<Duration.UnitsFormatStyle.Unit> = seconds % 60 == 0 ? [.minutes] : [.seconds]
+        return "\(Duration.seconds(seconds).formatted(.units(allowed: units, width: .wide))) before"
     }
 
     private var hiddenTitlesSection: some View {
