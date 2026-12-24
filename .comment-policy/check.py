@@ -163,6 +163,18 @@ def masked(data):
     return bytes(c if c in (10, 13) else 32 for c in data)
 
 
+SWIFT_RAW_MULTILINE = re.compile(rb'(#+)"""(.*?)"""\1', re.S)
+
+
+def swift_raw_multiline_closed_only_by_its_delimiter(data):
+    def without_early_closers(match):
+        hashes = match[1]
+        body = match[2].replace(b'"' + hashes, b"'" + hashes)
+        return hashes + b'"""' + body + b'"""' + hashes
+
+    return SWIFT_RAW_MULTILINE.sub(without_early_closers, data)
+
+
 def language_for(path, data):
     p = Path(path)
     name = p.name
@@ -350,7 +362,11 @@ def comments(data, language):
         return list(line_spans(data, language))
     if language == "hashconfig":
         return list(hash_spans(data))
-    tree = parser(language).parse(data)
+    tree = parser(language).parse(
+        swift_raw_multiline_closed_only_by_its_delimiter(data)
+        if language == "swift"
+        else data
+    )
     result = []
     stack = [tree.root_node]
     while stack:
