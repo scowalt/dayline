@@ -172,7 +172,8 @@ class CommentPolicyTests(unittest.TestCase):
             "link inside": '#"""\n  { "c": "#fff", "u": "https://a.example/b" }\n  """#',
             "two quotes": '#"""\n  ""#fff""\n  """#',
             "two hashes": '##"""\n  "#a" "##b"\n  """##',
-            "interpolation": '#"""\n  "#fff" \\#(count) "#000"\n  """#',
+            "interpolation": '#"""\n  <p>\\#(count)</p>\n  """#',
+            "one quote": '#"""# + #"""#',
             "two literals": '#"""\n  "#fff"\n  """# + #"""\n  "#000"\n  """#',
             "single line": '#"a "quoted" b"#',
             "no hash inside": '#"""\n  "plain"\n  """#',
@@ -187,6 +188,55 @@ class CommentPolicyTests(unittest.TestCase):
                     ],
                     [b"// note"],
                 )
+
+    def test_swift_comments_inside_raw_string_interpolations_are_rejected(self):
+        cases = [
+            (
+                '#"""\n  \\#(names.joined(separator: #", "#) /* note */)\n  """#',
+                b"/* note */",
+            ),
+            (
+                '#"""\n  \\#(names.joined(\n    separator: #", "#) // note\n  )\n  """#',
+                b"// note",
+            ),
+            (
+                '#"""\n  "#fff"\n  """# + #"""\n  \\#(f(#", "#) /* note */)\n  """#',
+                b"/* note */",
+            ),
+        ]
+        for literal, note in cases:
+            with self.subTest(literal=literal):
+                source = f"let page = {literal}\n".encode()
+                self.assertEqual(
+                    [
+                        source[span.start : span.end].strip()
+                        for span in check.violations("a.swift", source)
+                    ],
+                    [note],
+                )
+
+    def test_swift_file_with_a_literal_it_cannot_repair_is_parsed_as_written(self):
+        repairable = '#"""\n  "#fff"\n  """#'
+        for name, literal in {
+            "interpolation": '#"""\n  "#000" \\#(count)\n  """#',
+            "no closing delimiter": '#"""\n  "#000"\n',
+        }.items():
+            with self.subTest(name=name):
+                source = f"let a = {repairable}\nlet b = {literal}\n".encode()
+                self.assertEqual(
+                    str(check.swift_tree(source).root_node),
+                    str(check.parser("swift").parse(source).root_node),
+                )
+
+    def test_swift_one_quote_raw_strings_do_not_open_a_multiline_literal(self):
+        source = b'let quote = #"""#\nlet count = 1 // note\nlet other = #"""#\n'
+        self.assertEqual(
+            [
+                source[span.start : span.end]
+                for span in check.violations("a.swift", source)
+            ],
+            [b"// note"],
+        )
 
     def test_swift_comment_naming_a_raw_multiline_opener_is_still_rejected(self):
         source = (

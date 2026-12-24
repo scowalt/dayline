@@ -59,10 +59,11 @@ this checker is not a syntax validator. Keep native compiler and linter checks.
 The pinned Swift grammar ends a raw multi-line string (`#"""` to `"""#`) at the
 first quote followed by its hashes, such as `"#16a765"` in JSON, and reads the
 rest of the file in error recovery. There it misses comments and can report a
-link inside a later string. Before parsing Swift, the checker replaces each such
-quote inside the literal, so only the closing delimiter ends it. It finds the
-literals by their delimiters alone, so an opener written inside a comment or
-another string is treated as a real one.
+link inside a later string. When the parsed tree holds a literal that ends this
+way, the checker replaces each such quote in the literal's text and parses
+again, until every literal ends at its closing delimiter. It does not rewrite a
+literal that holds an interpolation (`\#(`) or has no closing delimiter, and it
+parses a file with such a literal as written.
 
 The checker and its regression suite are versioned copies of Mission Control's
 `.comment-policy/` implementation so every checkout and CI job is self-contained,

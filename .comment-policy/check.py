@@ -163,16 +163,42 @@ def masked(data):
     return bytes(c if c in (10, 13) else 32 for c in data)
 
 
-SWIFT_RAW_MULTILINE = re.compile(rb'(#+)"""(.*?)"""\1', re.S)
+SWIFT_RAW_MULTILINE_OPENER = re.compile(rb'(#+)"""')
 
 
-def swift_raw_multiline_closed_only_by_its_delimiter(data):
-    def without_early_closers(match):
-        hashes = match[1]
-        body = match[2].replace(b'"' + hashes, b"'" + hashes)
-        return hashes + b'"""' + body + b'"""' + hashes
+def swift_raw_literal_closed_early(tree, source):
+    stack = [tree.root_node]
+    while stack:
+        node = stack.pop()
+        if node.type not in {"raw_str_part", "raw_str_end_part"}:
+            stack.extend(reversed(node.children))
+            continue
+        opener = SWIFT_RAW_MULTILINE_OPENER.match(source, node.start_byte)
+        previous = node.prev_sibling
+        if not opener or (previous and previous.type == "raw_str_interpolation"):
+            continue
+        literal = node.parent if node.parent.type == "raw_string_literal" else node
+        text = source[literal.start_byte : literal.end_byte]
+        if b"\n" in text and not text.endswith(b'"""' + opener[1]):
+            return node.start_byte, opener[1]
+    return None
 
-    return SWIFT_RAW_MULTILINE.sub(without_early_closers, data)
+
+def swift_tree(data):
+    source = bytearray(data)
+    while True:
+        tree = parser("swift").parse(bytes(source))
+        closed_early = swift_raw_literal_closed_early(tree, source)
+        if closed_early is None:
+            return tree
+        start, hashes = closed_early
+        body_start = start + len(hashes) + 3
+        body_end = source.find(b'"""' + hashes, body_start)
+        body = source[body_start:body_end]
+        data_only = body.replace(b'"' + hashes, b"'" + hashes)
+        if body_end < 0 or b"\\" + hashes + b"(" in body or data_only == body:
+            return parser("swift").parse(data)
+        source[body_start:body_end] = data_only
 
 
 def language_for(path, data):
@@ -362,11 +388,7 @@ def comments(data, language):
         return list(line_spans(data, language))
     if language == "hashconfig":
         return list(hash_spans(data))
-    tree = parser(language).parse(
-        swift_raw_multiline_closed_only_by_its_delimiter(data)
-        if language == "swift"
-        else data
-    )
+    tree = swift_tree(data) if language == "swift" else parser(language).parse(data)
     result = []
     stack = [tree.root_node]
     while stack:
