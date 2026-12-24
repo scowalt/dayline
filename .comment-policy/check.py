@@ -163,6 +163,46 @@ def masked(data):
     return bytes(c if c in (10, 13) else 32 for c in data)
 
 
+SWIFT_RAW_MULTILINE_OPENER = re.compile(rb'(#+)"""')
+
+
+def swift_raw_literal_closed_early(tree, source):
+    stack = [tree.root_node]
+    while stack:
+        node = stack.pop()
+        if node.type not in {"raw_str_part", "raw_str_end_part"}:
+            stack.extend(reversed(node.children))
+            continue
+        opener = SWIFT_RAW_MULTILINE_OPENER.match(source, node.start_byte)
+        previous = node.prev_sibling
+        if not opener or (previous and previous.type == "raw_str_interpolation"):
+            continue
+        literal = node.parent if node.parent.type == "raw_string_literal" else node
+        text = source[literal.start_byte : literal.end_byte]
+        if b"\n" in text and not text.endswith(b'"""' + opener[1]):
+            return node.start_byte, opener[1]
+    return None
+
+
+def swift_tree(data):
+    as_written = parser("swift").parse(data)
+    source = bytearray(data)
+    tree = as_written
+    while True:
+        closed_early = swift_raw_literal_closed_early(tree, source)
+        if closed_early is None:
+            return as_written if tree.root_node.has_error else tree
+        start, hashes = closed_early
+        body_start = start + len(hashes) + 3
+        body_end = source.find(b'"""' + hashes, body_start)
+        body = source[body_start:body_end]
+        data_only = body.replace(b'"' + hashes, b"'" + hashes)
+        if body_end < 0 or b"\\" + hashes + b"(" in body or data_only == body:
+            return as_written
+        source[body_start:body_end] = data_only
+        tree = parser("swift").parse(bytes(source))
+
+
 def language_for(path, data):
     p = Path(path)
     name = p.name
@@ -350,7 +390,7 @@ def comments(data, language):
         return list(line_spans(data, language))
     if language == "hashconfig":
         return list(hash_spans(data))
-    tree = parser(language).parse(data)
+    tree = swift_tree(data) if language == "swift" else parser(language).parse(data)
     result = []
     stack = [tree.root_node]
     while stack:

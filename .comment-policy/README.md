@@ -56,6 +56,16 @@ source decoding errors, and Python AST failures fail closed. Tree-sitter recover
 nodes are tolerated because the pinned grammars lag some valid language syntax;
 this checker is not a syntax validator. Keep native compiler and linter checks.
 
+The pinned Swift grammar ends a raw multi-line string (`#"""` to `"""#`) at the
+first quote followed by its hashes, such as `"#16a765"` in JSON, and reads the
+rest of the file in error recovery. There it misses comments and can report a
+link inside a later string. When the parsed tree holds a literal that ends this
+way, the checker replaces each such quote in the literal's text and parses
+again, until every literal ends at its closing delimiter. It does not rewrite a
+literal that holds an interpolation (`\#(`) or has no closing delimiter. It
+keeps the result only when that tree has no error node. Otherwise it parses the
+file as written.
+
 The checker and its regression suite are versioned copies of Mission Control's
 `.comment-policy/` implementation so every checkout and CI job is self-contained,
 including private repositories. Keep these copies synchronized when fixing or
