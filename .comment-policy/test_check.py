@@ -215,14 +215,22 @@ class CommentPolicyTests(unittest.TestCase):
                     [note],
                 )
 
-    def test_swift_file_with_a_literal_it_cannot_repair_is_parsed_as_written(self):
+    def test_swift_file_it_cannot_repair_without_errors_is_parsed_as_written(self):
         repairable = '#"""\n  "#fff"\n  """#'
-        for name, literal in {
-            "interpolation": '#"""\n  "#000" \\#(count)\n  """#',
-            "no closing delimiter": '#"""\n  "#000"\n',
+        for name, rest in {
+            "interpolation": 'let b = #"""\n  "#000" \\#(count)\n  """#\n',
+            "no closing delimiter": 'let b = #"""\n  "#000"\n',
+            "comment start in a plain string": (
+                'let b = """\n  /* data\n  """\n'
+                'let c = ##"""\n  data */ \\##(f("x") /* note */)\n  """##\n'
+            ),
+            "one-quote string ends an outer literal": (
+                'show(#"""\n  \\#(f(#"""\n  "c": "#16a765"\n  """#))\n'
+                '  \\#(f(#"""#))\n  """#) // note """#\n'
+            ),
         }.items():
             with self.subTest(name=name):
-                source = f"let a = {repairable}\nlet b = {literal}\n".encode()
+                source = f"let a = {repairable}\n{rest}".encode()
                 self.assertEqual(
                     str(check.swift_tree(source).root_node),
                     str(check.parser("swift").parse(source).root_node),

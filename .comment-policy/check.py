@@ -185,20 +185,22 @@ def swift_raw_literal_closed_early(tree, source):
 
 
 def swift_tree(data):
+    as_written = parser("swift").parse(data)
     source = bytearray(data)
+    tree = as_written
     while True:
-        tree = parser("swift").parse(bytes(source))
         closed_early = swift_raw_literal_closed_early(tree, source)
         if closed_early is None:
-            return tree
+            return as_written if tree.root_node.has_error else tree
         start, hashes = closed_early
         body_start = start + len(hashes) + 3
         body_end = source.find(b'"""' + hashes, body_start)
         body = source[body_start:body_end]
         data_only = body.replace(b'"' + hashes, b"'" + hashes)
         if body_end < 0 or b"\\" + hashes + b"(" in body or data_only == body:
-            return parser("swift").parse(data)
+            return as_written
         source[body_start:body_end] = data_only
+        tree = parser("swift").parse(bytes(source))
 
 
 def language_for(path, data):

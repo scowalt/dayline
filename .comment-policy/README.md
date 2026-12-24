@@ -62,8 +62,9 @@ rest of the file in error recovery. There it misses comments and can report a
 link inside a later string. When the parsed tree holds a literal that ends this
 way, the checker replaces each such quote in the literal's text and parses
 again, until every literal ends at its closing delimiter. It does not rewrite a
-literal that holds an interpolation (`\#(`) or has no closing delimiter, and it
-parses a file with such a literal as written.
+literal that holds an interpolation (`\#(`) or has no closing delimiter. It
+keeps the result only when that tree has no error node. Otherwise it parses the
+file as written.
 
 The checker and its regression suite are versioned copies of Mission Control's
 `.comment-policy/` implementation so every checkout and CI job is self-contained,
