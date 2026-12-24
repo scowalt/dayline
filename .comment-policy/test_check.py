@@ -164,6 +164,42 @@ class CommentPolicyTests(unittest.TestCase):
             with self.subTest(path=path, source=source):
                 self.assertEqual(len(check.violations(path, source)), 1)
 
+    def test_swift_raw_multiline_strings_with_a_quote_before_a_hash_are_data(self):
+        note = "let count = 1 // note\n"
+        link = 'let meet = "https://meet.example/abc"\n'
+        cases = {
+            "hex colour": '#"""\n  { "colour": "#16a765" }\n  """#',
+            "link inside": '#"""\n  { "c": "#fff", "u": "https://a.example/b" }\n  """#',
+            "two quotes": '#"""\n  ""#fff""\n  """#',
+            "two hashes": '##"""\n  "#a" "##b"\n  """##',
+            "interpolation": '#"""\n  "#fff" \\#(count) "#000"\n  """#',
+            "two literals": '#"""\n  "#fff"\n  """# + #"""\n  "#000"\n  """#',
+            "single line": '#"a "quoted" b"#',
+            "no hash inside": '#"""\n  "plain"\n  """#',
+        }
+        for name, literal in cases.items():
+            with self.subTest(name=name):
+                source = f"let page = {literal}\n{link}{note}".encode()
+                self.assertEqual(
+                    [
+                        source[span.start : span.end]
+                        for span in check.violations("a.swift", source)
+                    ],
+                    [b"// note"],
+                )
+
+    def test_swift_comment_naming_a_raw_multiline_opener_is_still_rejected(self):
+        source = (
+            b'// parses #""" literals\n'
+            b'let name = #"a"#\n'
+            b'let page = #"""\n  "#fff"\n  """#\n'
+        )
+        spans = check.violations("a.swift", source)
+        self.assertEqual(
+            [source[span.start : span.end] for span in spans],
+            [b'// parses #""" literals'],
+        )
+
     def test_powershell_here_strings_and_escape_sequences_are_data(self):
         source = b'$a = @"\n# data\n<# data #>\n`"quoted`"\n"@\n$b = @\'\n# data\n\'@\n$c = \'# data doubled\'\'quote\'\n$d = "`"# data`""\n# note\n'
         self.assertEqual(len(check.violations("a.ps1", source)), 1)
